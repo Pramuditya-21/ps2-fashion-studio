@@ -767,7 +767,7 @@ function StudioWorkspace({
                   <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                     Modular Silhouette
                   </span>
-                  <span className="font-mono text-[10px] text-primary">22 MESHES</span>
+                  <span className="font-mono text-[10px] text-primary">24 MESHES</span>
                 </div>
 
                 {CUT_CATEGORIES.map((cat) => (

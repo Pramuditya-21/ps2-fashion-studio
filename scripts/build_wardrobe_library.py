@@ -667,7 +667,7 @@ def apply_bottom_uv(obj, x_half=0.31, z_min=0.065, z_max=0.95):
             tz = np.clip((coz - z_min) / max(1e-4, (z_max - z_min)), 0.0, 1.0)
             uv.data[li].uv = (float(0.03 + tx * 0.94), float(0.03 + tz * 0.94))
 
-def build_manifold_pants_bm(leg_profile, add_extruded_cargo=False):
+def build_manifold_pants_bm(leg_profile, add_extruded_cargo=False, hip_dims=(0.184, 0.128, 0.136)):
     """
     8-vertex leg rings:
       0: Front         ( 0.00, -1.00)
@@ -769,9 +769,10 @@ def build_manifold_pants_bm(leg_profile, add_extruded_cargo=False):
     # Extrude upward to Hip Ring (z=0.855) and Tapered Waistband Ring (z=0.945 — safely inside shirt/jacket!)
     prev_p = hip_loop_0
     upper_p_verts = []
+    hip_rx, hip_ryf, hip_ryb = hip_dims
     for z_p, cy_p, rx_p, ryf_p, ryb_p in [
-        (0.855, +0.026, 0.184, 0.128, 0.136),
-        (0.945, +0.028, 0.156, 0.112, 0.116),
+        (0.855, +0.026, hip_rx, hip_ryf, hip_ryb),
+        (0.945, +0.028, min(0.156, hip_rx * 0.90), min(0.112, hip_ryf * 0.92), min(0.116, hip_ryb * 0.92)),
     ]:
         cur_p = []
         for dx, dy in pelvis12_dirs:
@@ -805,7 +806,33 @@ def build_manifold_pants_bm(leg_profile, add_extruded_cargo=False):
 
     return bm
 
-# --- BOTTOM 1: Bottom_ParachutePants (Seamless Balloon Parachute Nylon) ---
+# --- BOTTOM 1: Bottom_StraightPants (Classic PS2 Straight-Leg — Silent Hill / Dickies 874 Cut!) ---
+bm_b_str = build_manifold_pants_bm([
+    (0.770, 0.092, +0.024, 0.086, 0.098, 0.104),  # Clean hip/crotch split
+    (0.635, 0.120, +0.018, 0.088, 0.094, 0.096),  # Straight upper thigh
+    (0.465, 0.144, +0.010, 0.084, 0.088, 0.088),  # Straight knee (ZERO ballooning!)
+    (0.275, 0.166, +0.016, 0.082, 0.086, 0.086),  # Straight mid-calf
+    (0.125, 0.182, +0.018, 0.082, 0.088, 0.086),  # Clean ankle stack
+    (0.072, 0.188, +0.014, 0.082, 0.088, 0.084),  # Straight hem over shoe
+], add_extruded_cargo=False, hip_dims=(0.170, 0.108, 0.116))
+bot_straight = make_mesh_part("Bottom_StraightPants", bm_b_str, "Bottom", smooth=True)
+apply_bottom_uv(bot_straight, 0.27, 0.072, 0.945)
+set_weights(bot_straight, seamless_pants_weights)
+
+# --- BOTTOM 2: Bottom_SlimTech (Tailored Slim-Tapered Technical / Chino Cut!) ---
+bm_b_slim = build_manifold_pants_bm([
+    (0.770, 0.092, +0.024, 0.082, 0.092, 0.098),
+    (0.635, 0.120, +0.018, 0.080, 0.084, 0.086),  # Trimmer thigh
+    (0.465, 0.144, +0.010, 0.070, 0.074, 0.074),  # Tailored knee
+    (0.275, 0.166, +0.016, 0.065, 0.069, 0.069),  # Slim calf
+    (0.125, 0.182, +0.018, 0.062, 0.066, 0.066),  # Tapered ankle
+    (0.080, 0.188, +0.014, 0.060, 0.064, 0.064),  # Neat cuff over shoe collar
+], add_extruded_cargo=False, hip_dims=(0.164, 0.102, 0.110))
+bot_slim = make_mesh_part("Bottom_SlimTech", bm_b_slim, "Bottom", smooth=True)
+apply_bottom_uv(bot_slim, 0.26, 0.080, 0.945)
+set_weights(bot_slim, seamless_pants_weights)
+
+# --- BOTTOM 3: Bottom_ParachutePants (Seamless Balloon Parachute Nylon) ---
 bm_b1 = build_manifold_pants_bm([
     (0.770, 0.092, +0.024, 0.100, 0.122, 0.128),  # Crotch bifurcation ring
     (0.640, 0.124, +0.018, 0.132, 0.136, 0.136),  # Upper thigh
@@ -813,22 +840,22 @@ bm_b1 = build_manifold_pants_bm([
     (0.275, 0.168, +0.018, 0.138, 0.140, 0.136),  # Lower leg drape
     (0.120, 0.182, +0.020, 0.122, 0.128, 0.122),  # Ankle break
     (0.068, 0.188, +0.014, 0.100, 0.110, 0.102),  # Tapered drawcord cuff
-], add_extruded_cargo=False)
+], add_extruded_cargo=False, hip_dims=(0.184, 0.128, 0.136))
 bot_parachute = make_mesh_part("Bottom_ParachutePants", bm_b1, "Bottom", smooth=True)
 apply_bottom_uv(bot_parachute, 0.31, 0.068, 0.945)
 set_weights(bot_parachute, seamless_pants_weights)
 
-# --- BOTTOM 2: Bottom_HikingCargo (Seamless Tapered Cargo + Extruded 3D Pockets) ---
+# --- BOTTOM 4: Bottom_HikingCargo (Seamless Straight-Relaxed Cargo + Extruded 3D Pockets) ---
 bm_b2 = build_manifold_pants_bm([
-    (0.770, 0.092, +0.024, 0.096, 0.116, 0.122),
-    (0.630, 0.122, +0.018, 0.116, 0.120, 0.120),  # Cargo pocket region
-    (0.465, 0.146, +0.008, 0.114, 0.116, 0.112),
-    (0.275, 0.166, +0.018, 0.105, 0.108, 0.106),
-    (0.130, 0.180, +0.018, 0.095, 0.100, 0.098),
-    (0.086, 0.186, +0.014, 0.086, 0.092, 0.088),
-], add_extruded_cargo=True)
+    (0.770, 0.092, +0.024, 0.092, 0.110, 0.116),
+    (0.630, 0.122, +0.018, 0.108, 0.112, 0.112),  # Cargo pocket region
+    (0.465, 0.146, +0.008, 0.104, 0.106, 0.104),
+    (0.275, 0.166, +0.018, 0.096, 0.100, 0.098),
+    (0.130, 0.180, +0.018, 0.090, 0.094, 0.092),
+    (0.084, 0.186, +0.014, 0.084, 0.090, 0.086),
+], add_extruded_cargo=True, hip_dims=(0.178, 0.118, 0.126))
 bot_cargo = make_mesh_part("Bottom_HikingCargo", bm_b2, "Bottom", smooth=True)
-apply_bottom_uv(bot_cargo, 0.29, 0.085, 0.945)
+apply_bottom_uv(bot_cargo, 0.29, 0.084, 0.945)
 set_weights(bot_cargo, seamless_pants_weights)
 
 # =========================================================

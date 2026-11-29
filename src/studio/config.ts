@@ -69,8 +69,10 @@ export const CUT_CATEGORIES: {
     label: "Bottom Cuttingan",
     mat: "Bottom",
     options: [
-      { value: "Bottom_ParachutePants", label: "Parachute", tris: 236 },
+      { value: "Bottom_StraightPants", label: "Straight", tris: 236 },
+      { value: "Bottom_SlimTech", label: "Slim", tris: 236 },
       { value: "Bottom_HikingCargo", label: "3D Cargo", tris: 268 },
+      { value: "Bottom_ParachutePants", label: "Parachute", tris: 236 },
     ],
   },
   {
