@@ -181,9 +181,9 @@ function StudioWorkspace({
   const [slots, setSlots] = useState<Record<MatSlotKey, SlotTexState>>(createInitialSlots);
   const [uploadQueue, setUploadQueue] = useState<FileUploadItem[]>([]);
 
-  const [ps2Res, setPs2Res] = useState<"64" | "128" | "256" | "512">("256");
-  const [quantize, setQuantize] = useState(true);
-  const [nearest, setNearest] = useState(true);
+  const [ps2Res, setPs2Res] = useState<"64" | "128" | "256" | "512">("512");
+  const [quantize, setQuantize] = useState(false);
+  const [nearest, setNearest] = useState(false);
   const [unlit, setUnlit] = useState(false);
   const [wireframe, setWireframe] = useState(false);
   const [crtScanlines, setCrtScanlines] = useState(false);

@@ -29,12 +29,12 @@ export class ViewportEngine {
   texturesByKey: Partial<Record<MatSlotKey, THREE.CanvasTexture>> = {};
 
   poseMode: PoseMode = "stance";
-  shoulderStyle: ShoulderStyleKey = "Squared";
+  shoulderStyle: ShoulderStyleKey = "Drop";
   unlit = false;
   wireframe = false;
-  nearest = true;
-  quantize = true;
-  ps2Res = 256;
+  nearest = false;
+  quantize = false;
+  ps2Res = 512;
   chromaGreen = false;
 
   private animId = 0;
@@ -131,6 +131,8 @@ export class ViewportEngine {
   setChromaKey(enabled: boolean) {
     this.chromaGreen = enabled;
     this.grid.visible = !enabled;
+    const sh = this.scene.getObjectByName("__StudioContactShadow");
+    if (sh) sh.visible = !enabled;
     this.scene.background = enabled ? new THREE.Color(0x00b140) : null;
   }
 
@@ -327,19 +329,26 @@ export class ViewportEngine {
   applyMaterialToMeshes(matKey: MatSlotKey) {
     const tex = this.texturesByKey[matKey];
     if (!tex) return;
+    const targetName = "Mat_" + matKey;
+    const slotMeshes = Object.values(this.meshesByName).filter((m) => m.userData.slotMat === targetName);
+    const useVC = slotMeshes.length > 0 && slotMeshes.every((m) => Boolean(m.geometry?.attributes?.color));
+
     let mat = this.matsByKey[matKey];
     const isBasic = Boolean(mat && (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial);
-    if (!mat || isBasic !== this.unlit) {
+    const prevVC = Boolean(mat && (mat as THREE.MeshStandardMaterial).vertexColors);
+    if (!mat || isBasic !== this.unlit || prevVC !== useVC) {
       mat = this.unlit
         ? new THREE.MeshBasicMaterial({
             name: "Mat_" + matKey,
             map: tex,
+            vertexColors: useVC,
             wireframe: this.wireframe,
           })
         : new THREE.MeshStandardMaterial({
             name: "Mat_" + matKey,
             map: tex,
-            roughness: 0.94,
+            vertexColors: useVC,
+            roughness: 0.88,
             metalness: 0.0,
             flatShading: false,
             wireframe: this.wireframe,
@@ -351,11 +360,8 @@ export class ViewportEngine {
       mat.needsUpdate = true;
     }
 
-    const targetName = "Mat_" + matKey;
-    for (const mesh of Object.values(this.meshesByName)) {
-      if (mesh.userData.slotMat === targetName) {
-        mesh.material = mat;
-      }
+    for (const mesh of slotMeshes) {
+      mesh.material = mat;
     }
   }
 
@@ -415,22 +421,28 @@ export class ViewportEngine {
     }
 
     if (this.poseMode === "stance" || this.poseMode === "spin") {
-      // Squared & Drop-Boxy keep clavicles horizontal (0deg) for crisp PS2 set-in shoulder ridge; Raglan drops clavicles!
+      // Natural straight standing legs matching 1:1 turnaround + level sneaker soles on ground!
+      this.rotateBoneWorldAxis("thigh_l_03", zAxis, -4.6);
+      this.rotateBoneWorldAxis("thigh_r_036", zAxis, +4.6);
+      this.rotateBoneWorldAxis("foot_l_05", zAxis, +4.6);
+      this.rotateBoneWorldAxis("foot_r_038", zAxis, -4.6);
+
+      // Squared & Drop-Boxy keep clavicles horizontal (0deg); Raglan drops clavicles!
       const isRaglan = this.shoulderStyle === "Raglan";
-      const clavDrop = isRaglan ? 9 : 0;
-      const armDrop = isRaglan ? 21 : 28;
+      const clavDrop = isRaglan ? 8 : 0;
+      const armDrop = isRaglan ? 16 : 20;
       if (clavDrop !== 0) {
         this.rotateBoneWorldAxis("clavicle_l_09", zAxis, -clavDrop);
         this.rotateBoneWorldAxis("clavicle_r_023", zAxis, +clavDrop);
       }
       this.rotateBoneWorldAxis("arm_l_010", zAxis, -armDrop);
       this.rotateBoneWorldAxis("arm_r_024", zAxis, +armDrop);
-      this.rotateBoneWorldAxis("forearm_l_011", zAxis, -9);
-      this.rotateBoneWorldAxis("forearm_r_025", zAxis, +9);
-      this.rotateBoneWorldAxis("forearm_l_011", xAxis, -14);
-      this.rotateBoneWorldAxis("forearm_r_025", xAxis, -14);
-      this.rotateBoneWorldAxis("head_022", yAxis, 7);
-      this.rotateBoneWorldAxis("head_022", xAxis, -3);
+      this.rotateBoneWorldAxis("forearm_l_011", zAxis, -6);
+      this.rotateBoneWorldAxis("forearm_r_025", zAxis, +6);
+      this.rotateBoneWorldAxis("forearm_l_011", xAxis, -8);
+      this.rotateBoneWorldAxis("forearm_r_025", xAxis, -8);
+      this.rotateBoneWorldAxis("head_022", yAxis, 4);
+      this.rotateBoneWorldAxis("head_022", xAxis, -2);
       if (this.poseMode === "spin") {
         this.charRoot.rotation.y = t * 0.85;
       }
@@ -441,12 +453,16 @@ export class ViewportEngine {
       const w = t * 5.2;
       const swing = Math.sin(w);
       const opp = -swing;
+      this.rotateBoneWorldAxis("thigh_l_03", zAxis, -4.2);
+      this.rotateBoneWorldAxis("thigh_r_036", zAxis, +4.2);
+      this.rotateBoneWorldAxis("foot_l_05", zAxis, +4.2);
+      this.rotateBoneWorldAxis("foot_r_038", zAxis, -4.2);
       const isRaglan = this.shoulderStyle === "Raglan";
       if (isRaglan) {
-        this.rotateBoneWorldAxis("clavicle_l_09", zAxis, -9);
-        this.rotateBoneWorldAxis("clavicle_r_023", zAxis, +9);
+        this.rotateBoneWorldAxis("clavicle_l_09", zAxis, -8);
+        this.rotateBoneWorldAxis("clavicle_r_023", zAxis, +8);
       }
-      const armBase = isRaglan ? 22 : 29;
+      const armBase = isRaglan ? 20 : 26;
       this.rotateBoneWorldAxis("arm_l_010", zAxis, -armBase);
       this.rotateBoneWorldAxis("arm_r_024", zAxis, +armBase);
       this.rotateBoneWorldAxis("arm_l_010", xAxis, opp * 22);

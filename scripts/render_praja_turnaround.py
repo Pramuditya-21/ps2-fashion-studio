@@ -16,8 +16,17 @@ def assign_tex(mat_name, png_path):
     bsdf = nodes.get("Principled BSDF")
     tex = nodes.new("ShaderNodeTexImage")
     tex.image = bpy.data.images.load(png_path)
-    tex.interpolation = 'Closest'
-    links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    tex.interpolation = 'Linear'
+    # Multiply Vertex Color AO over the base texture!
+    vcol = nodes.new("ShaderNodeVertexColor")
+    vcol.layer_name = "Color"
+    mix = nodes.new("ShaderNodeMix")
+    mix.data_type = 'RGBA'
+    mix.blend_type = 'MULTIPLY'
+    mix.inputs["Factor"].default_value = 1.0
+    links.new(tex.outputs["Color"], mix.inputs["A"])
+    links.new(vcol.outputs["Color"], mix.inputs["B"])
+    links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
 
 assign_tex("Mat_Top",      "/tmp/ps2-studio-v2/public/assets/textures/top_storm_asymmetric.png")
 assign_tex("Mat_Bottom",   "/tmp/ps2-studio-v2/public/assets/textures/bottom_pango_olive.png")
@@ -25,7 +34,7 @@ assign_tex("Mat_Skin",     "/tmp/ps2-studio-v2/public/assets/textures/skin_face_
 assign_tex("Mat_Headwear", "/tmp/ps2-studio-v2/public/assets/textures/headwear_black_curtain.png")
 assign_tex("Mat_Shoes",    "/tmp/ps2-studio-v2/public/assets/textures/shoes_nb990_grey.png")
 
-# Natural relaxed A-pose / editorial stance matching user's 4-view turnaround!
+# Pose matching 1:1 Turnaround: STRAIGHT vertical standing legs + relaxed natural A-pose arms!
 bpy.context.view_layer.objects.active = arm
 bpy.ops.object.mode_set(mode='POSE')
 pb = arm.pose.bones
@@ -39,10 +48,15 @@ def rot_world(bname, axis, deg):
     b.rotation_mode = 'QUATERNION'
     b.rotation_quaternion = b.rotation_quaternion @ mathutils.Quaternion(la, math.radians(deg))
 
-rot_world('arm_l_010', (0, 1, 0), +24.0)
-rot_world('arm_r_024', (0, 1, 0), -24.0)
-rot_world('forearm_l_011', (0, 1, 0), +6.0)
-rot_world('forearm_r_025', (0, 1, 0), -6.0)
+# Straighten splayed thighs inward (-5.0/+5.0 deg) & level feet flat on ground!
+rot_world('thigh_l_03', (0, 1, 0), +4.6)
+rot_world('thigh_r_036', (0, 1, 0), -4.6)
+rot_world('foot_l_05', (0, 1, 0), -4.6)
+rot_world('foot_r_038', (0, 1, 0), +4.6)
+
+# Relaxed A-pose arms matching Front/Back turnaround (not pinned to hips!)
+rot_world('arm_l_010', (0, 1, 0), +14.0)
+rot_world('arm_r_024', (0, 1, 0), -14.0)
 bpy.ops.object.mode_set(mode='OBJECT')
 
 vis_set = {"Skin_HeadHands", "Top_Hardshell_Drop", "Bottom_HikingCargo", "Shoes_NB990", "Acc_MessyHair"}
@@ -67,11 +81,11 @@ def spawn_angle(x_off, yaw_deg):
             o.hide_viewport = not vis
 
 # 4-View Turnaround: Front | 3/4 | Side | Back
-spawn_angle(-1.12,   0.0)
-spawn_angle(-0.37, +38.0)
-spawn_angle(+0.37, +90.0)
+spawn_angle(-1.14,   0.0)
+spawn_angle(-0.38, +38.0)
+spawn_angle(+0.38, +90.0)
 
-root_empty.location.x += 1.12
+root_empty.location.x += 1.14
 root_empty.rotation_mode = 'XYZ'
 root_empty.rotation_euler.z += math.radians(180.0)
 for o in orig_objs:
@@ -84,11 +98,11 @@ world = bpy.data.worlds.new("World")
 bpy.context.scene.world = world
 bg = world.node_tree.nodes.get("Background")
 bg.inputs["Color"].default_value = (0.14, 0.15, 0.17, 1.0)
-bg.inputs["Strength"].default_value = 1.85
+bg.inputs["Strength"].default_value = 1.90
 
 cam_data = bpy.data.cameras.new("Cam")
 cam_data.type = 'ORTHO'
-cam_data.ortho_scale = 3.25
+cam_data.ortho_scale = 3.32
 cam = bpy.data.objects.new("Cam", cam_data)
 bpy.context.scene.collection.objects.link(cam)
 cam.location = (0.0, -4.5, 0.92)
@@ -104,11 +118,11 @@ sun.rotation_euler = (math.radians(56), math.radians(12), math.radians(24))
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
-scene.cycles.samples = 28
+scene.cycles.samples = 32
 scene.cycles.use_denoising = False
 scene.render.resolution_x = 1600
 scene.render.resolution_y = 980
-out_png = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/praja_3d_turnaround_verify.png"
+out_png = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/praja_smooth_turnaround_verify.png"
 scene.render.filepath = out_png
 bpy.ops.render.render(write_still=True)
-print("PRAJA_TURNAROUND_RENDERED:", out_png)
+print("PRAJA_SMOOTH_RENDERED:", out_png)
