@@ -80,6 +80,7 @@ export const CUT_CATEGORIES: {
     label: "Footwear",
     mat: "Shoes",
     options: [
+      { value: "Shoes_NB990", label: "NB 990v5", tris: 192 },
       { value: "Shoes_TrailRunner", label: "XT-6 Trail", tris: 96 },
       { value: "Shoes_HikingBoot", label: "Mid Boot", tris: 96 },
     ],
@@ -119,27 +120,27 @@ export const CUT_CATEGORIES: {
 
 export const STARTER_SWATCHES: Record<MatSlotKey, { label: string; url: string }[]> = {
   Top: [
+    { label: "Asymmetric Shell", url: "/assets/textures/top_storm_asymmetric.png" },
     { label: "Carbon Gore-Tex", url: "/assets/textures/top_hardshell_black.png" },
     { label: "Washed Hiker Tee", url: "/assets/textures/top_hiker_tee_charcoal.png" },
     { label: "Woodland Camo", url: "/assets/textures/headwear_camo_beanie.png" },
-    { label: "Olive Ripstop", url: "/assets/textures/bottom_cargo_khaki.png" },
   ],
   Bottom: [
+    { label: "Pango Olive Cargo", url: "/assets/textures/bottom_pango_olive.png" },
     { label: "Sage Parachute", url: "/assets/textures/bottom_parachute_olive.png" },
     { label: "Khaki Ripstop", url: "/assets/textures/bottom_cargo_khaki.png" },
     { label: "Carbon Nylon", url: "/assets/textures/bag_cordura_black.png" },
-    { label: "Woodland Camo", url: "/assets/textures/headwear_camo_beanie.png" },
   ],
   Shoes: [
+    { label: "NB 990v5 Grey", url: "/assets/textures/shoes_nb990_grey.png" },
     { label: "Salomon Tan/Olive", url: "/assets/textures/shoes_salomon_tan.png" },
     { label: "Triple Black", url: "/assets/textures/bag_cordura_black.png" },
-    { label: "Field Khaki", url: "/assets/textures/bottom_cargo_khaki.png" },
   ],
   Headwear: [
+    { label: "Black Curtain Hair", url: "/assets/textures/headwear_black_curtain.png" },
     { label: "Woodland Camo", url: "/assets/textures/headwear_camo_beanie.png" },
     { label: "Chestnut Wavy", url: "/assets/textures/headwear_messy_hair.png" },
     { label: "Stealth Nylon", url: "/assets/textures/bag_cordura_black.png" },
-    { label: "Khaki Twill", url: "/assets/textures/bottom_cargo_khaki.png" },
   ],
   Shades: [
     { label: "Obsidian Lens", url: "/assets/textures/shades_black_oval.png" },
@@ -151,6 +152,7 @@ export const STARTER_SWATCHES: Record<MatSlotKey, { label: string; url: string }
     { label: "Camo Pack", url: "/assets/textures/headwear_camo_beanie.png" },
   ],
   Skin: [
+    { label: "Praja Face UV", url: "/assets/textures/skin_face_praja.png" },
     { label: "PS2 Face 01", url: "/assets/textures/skin_face_01.png" },
   ],
 };
@@ -184,6 +186,28 @@ export const PRESETS: Record<
     textures: Record<MatSlotKey, string>;
   }
 > = {
+  praja: {
+    name: "Praja Signature",
+    subtitle: "Funnel Shell (Drop) · Pango Cargo · NB 990v5",
+    cuts: {
+      top: "Top_Hardshell",
+      shoulder: "Drop",
+      bottom: "Bottom_HikingCargo",
+      shoes: "Shoes_NB990",
+      headwear: "Acc_MessyHair",
+      shades: "none",
+      bag: "none",
+    },
+    textures: {
+      Top: "/assets/textures/top_storm_asymmetric.png",
+      Bottom: "/assets/textures/bottom_pango_olive.png",
+      Shoes: "/assets/textures/shoes_nb990_grey.png",
+      Headwear: "/assets/textures/headwear_black_curtain.png",
+      Shades: "/assets/textures/shades_black_oval.png",
+      Bag: "/assets/textures/bag_cordura_black.png",
+      Skin: "/assets/textures/skin_face_praja.png",
+    },
+  },
   alpine: {
     name: "Alpine Shell",
     subtitle: "Hardshell (Squared) · Parachute · Beanie",

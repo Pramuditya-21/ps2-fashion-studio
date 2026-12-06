@@ -67,16 +67,41 @@ export class ViewportEngine {
     this.controls.maxDistance = 6.5;
     this.controls.update();
 
-    const hemi = new THREE.HemisphereLight(0xf4f7ff, 0x383f4d, 1.4);
+    const hemi = new THREE.HemisphereLight(0xf6f8ff, 0x2a3140, 1.35);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xffffff, 1.15);
-    key.position.set(2.2, 3.8, 3.0);
+    const key = new THREE.DirectionalLight(0xfff7ec, 1.25);
+    key.position.set(2.2, 3.8, 3.2);
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xc2dcff, 0.45);
-    rim.position.set(-2.4, 2.2, -2.6);
+    const rim = new THREE.DirectionalLight(0x9ecbff, 0.85);
+    rim.position.set(-2.5, 2.4, -2.5);
     this.scene.add(rim);
+
+    const fill = new THREE.DirectionalLight(0xdce6ff, 0.35);
+    fill.position.set(-2.2, 1.2, 2.0);
+    this.scene.add(fill);
+
+    // Soft radial ground contact shadow disc beneath footwear
+    const shCvs = document.createElement("canvas");
+    shCvs.width = 128;
+    shCvs.height = 128;
+    const sctx = shCvs.getContext("2d")!;
+    const grad = sctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    grad.addColorStop(0, "rgba(0,0,0,0.58)");
+    grad.addColorStop(0.55, "rgba(0,0,0,0.22)");
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 128, 128);
+    const shTex = new THREE.CanvasTexture(shCvs);
+    const shMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.15, 1.15),
+      new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false })
+    );
+    shMesh.rotation.x = -Math.PI / 2;
+    shMesh.position.y = 0.002;
+    shMesh.name = "__StudioContactShadow";
+    this.scene.add(shMesh);
 
     this.grid = new THREE.GridHelper(6, 24, 0x2f3744, 0x181c23);
     this.scene.add(this.grid);

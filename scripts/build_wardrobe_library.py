@@ -535,19 +535,22 @@ def build_manifold_top_bm(mode="hardshell", shoulder_style="Squared"):
             bm.faces.new((N[i], N[ni], c_top[ni], c_top[i]))
 
     elif mode == "hardshell":
-        c_mid, c_top = [], []
+        # Structured funnel storm collar stopping cleanly right below the chin (mouth & jaw 100% visible!)
+        c_mid, c_top, c_in = [], [], []
         col_dirs = [
             ( 0.00, -1.00), (+0.72, -0.72), (+1.00, +0.02), (+0.74, +0.74),
             ( 0.00, +1.00), (-0.74, +0.74), (-1.00, +0.02), (-0.72, -0.72),
         ]
         for dx, dy in col_dirs:
-            back_roll = 0.042 if dy > 0.5 else 0.0
-            c_mid.append(bm.verts.new(V(dx * (0.104 + back_roll * 0.35), +0.055 + dy * (0.106 if dy < 0 else 0.118 + back_roll), 1.552)))
-            c_top.append(bm.verts.new(V(dx * 0.096, +0.052 + dy * (0.102 if dy < 0 else 0.112 + back_roll * 0.45), 1.586 + (0.006 if dy < -0.5 else 0.0))))
+            back_roll = 0.032 if dy > 0.4 else 0.0
+            c_mid.append(bm.verts.new(V(dx * (0.106 + back_roll * 0.25), +0.052 + dy * (0.106 if dy < 0 else 0.116 + back_roll), 1.546)))
+            c_top.append(bm.verts.new(V(dx * 0.102, +0.050 + dy * (0.102 if dy < 0 else 0.112 + back_roll * 0.35), 1.578 + (0.006 if dy > 0.3 else 0.0))))
+            c_in.append(bm.verts.new(V(dx * 0.084, +0.052 + dy * (0.086 if dy < 0 else 0.094), 1.564)))
         for i in range(8):
             ni = (i + 1) % 8
             bm.faces.new((N[i], N[ni], c_mid[ni], c_mid[i]))
             bm.faces.new((c_mid[i], c_mid[ni], c_top[ni], c_top[i]))
+            bm.faces.new((c_top[i], c_top[ni], c_in[ni], c_in[i]))
         hood_relax_verts.extend(c_mid)
 
     elif mode == "hoodup":
@@ -908,6 +911,91 @@ def build_footwear(name, collar_h=0.092, sole_h=0.032, width_scale=1.0):
 shoes_trail = build_footwear("Shoes_TrailRunner", collar_h=0.092, sole_h=0.032, width_scale=1.00)
 shoes_boot  = build_footwear("Shoes_HikingBoot",  collar_h=0.145, sole_h=0.042, width_scale=1.08)
 
+# --- SHOES 3: Shoes_NB990 (Sculpted Chunky NB 990v5 Dad-Runner with Dual-Zone UV!) ---
+def build_nb990():
+    bm = bmesh.new()
+    for s in (+1.0, -1.0):
+        cx = 0.195 * s
+        # 12-point anatomical chunky runner footprint
+        fp = [
+            ( 0.000, -0.192), ( 0.044, -0.172), ( 0.068, -0.112), ( 0.072, -0.025),
+            ( 0.066, +0.062), ( 0.050, +0.122), ( 0.000, +0.146), (-0.050, +0.122),
+            (-0.066, +0.062), (-0.072, -0.025), (-0.068, -0.112), (-0.044, -0.172),
+        ]
+        r_out, r_mid, r_vamp, r_col, r_in = [], [], [], [], []
+        for dx, py in fp:
+            # Slight toe-spring rocker at very front (-0.192)
+            z0 = 0.008 if py < -0.165 else 0.000
+            r_out.append(bm.verts.new(V(cx + dx * 1.03, py * 1.00, z0)))
+            # Chunky flared ENCAP midsole
+            mid_z = 0.028 if py < -0.13 else (0.038 if py > 0.05 else 0.034)
+            r_mid.append(bm.verts.new(V(cx + dx * 1.09, py * 1.03, mid_z)))
+            # Upper suede/mesh vamp
+            if py < -0.13:
+                vz = 0.048
+                vy = py * 0.92
+            elif py < -0.04:
+                vz = 0.066
+                vy = py * 0.92
+            elif py < 0.04:
+                vz = 0.088
+                vy = py * 0.90
+            else:
+                vz = 0.094
+                vy = py * 0.90
+            r_vamp.append(bm.verts.new(V(cx + dx * 0.92, vy, vz)))
+            # Padded collar & tongue crest
+            if py < -0.08:
+                cz_c = 0.056
+                cy_c = py * 0.72
+                cx_c = dx * 0.62
+            elif py < 0.01:
+                cz_c = 0.104  # Raised NB tongue!
+                cy_c = py * 0.78
+                cx_c = dx * 0.68
+            else:
+                cz_c = 0.100  # Padded heel collar
+                cy_c = py * 0.80
+                cx_c = dx * 0.76
+            r_col.append(bm.verts.new(V(cx + cx_c, cy_c, cz_c)))
+            r_in.append(bm.verts.new(V(cx + cx_c * 0.75, cy_c * 0.82, max(0.052, cz_c - 0.020))))
+
+        n = len(fp)
+        for i in range(n):
+            ni = (i + 1) % n
+            bm.faces.new((r_out[i], r_out[ni], r_mid[ni], r_mid[i]))
+            bm.faces.new((r_mid[i], r_mid[ni], r_vamp[ni], r_vamp[i]))
+            bm.faces.new((r_vamp[i], r_vamp[ni], r_col[ni], r_col[i]))
+            bm.faces.new((r_col[i], r_col[ni], r_in[ni], r_in[i]))
+        cb = bm.verts.new(V(cx, -0.02, 0.000))
+        ct = bm.verts.new(V(cx, +0.02, 0.072))
+        for i in range(n):
+            ni = (i + 1) % n
+            bm.faces.new((r_out[ni], r_out[i], cb))
+            bm.faces.new((r_in[i], r_in[ni], ct))
+
+    obj = make_mesh_part("Shoes_NB990", bm, "Shoes", smooth=True)
+    uv = obj.data.uv_layers.active
+    for poly in obj.data.polygons:
+        is_top_vamp = poly.normal.z > 0.45
+        for li in poly.loop_indices:
+            vco = obj.data.vertices[obj.data.loops[li].vertex_index].co
+            cox, coy, coz = vco.x / (X_MUL * S), vco.y / (Y_MUL * S), vco.z / S
+            if is_top_vamp:
+                # Top half of shoes_nb990_grey.png (v_bl 0.52..0.98) = Laces & Mesh Vamp!
+                local_x = cox - (0.195 if cox >= 0 else -0.195)
+                u = 0.08 + np.clip((local_x + 0.075) / 0.150, 0.0, 1.0) * 0.84
+                v = 0.53 + np.clip((coy + 0.190) / 0.330, 0.0, 1.0) * 0.44
+            else:
+                # Bottom half of shoes_nb990_grey.png (v_bl 0.02..0.48) = Side Profile + N Logo + Midsole!
+                u = 0.02 + np.clip((coy + 0.195) / 0.345, 0.0, 1.0) * 0.96
+                v = 0.02 + np.clip(coz / 0.108, 0.0, 1.0) * 0.45
+            uv.data[li].uv = (float(u), float(v))
+    set_weights(obj, shoes_weights)
+    return obj
+
+shoes_nb990 = build_nb990()
+
 # =========================================================
 # 5. ACCESSORIES (Beanie, Cap, Messy Hair, Shades, Backpack, Sling Bag)
 # =========================================================
@@ -983,40 +1071,93 @@ for poly in acc_cap.data.polygons:
         uv_cp.data[li].uv = (float(0.06 + np.clip((cox + 0.11)/0.22, 0, 1)*0.88), float(0.06 + np.clip((coz - 1.71)/0.14, 0, 1)*0.88))
 set_weights(acc_cap, lambda cm: {'head_022': 1.0})
 
-# --- ACC 2B: Acc_MessyHair ---
+# --- ACC 2B: Acc_MessyHair (Sleek Tapered Curtain / Comma Wavy Hair — Praja Turnaround!) ---
 bm_hr = bmesh.new()
-hr_rings = [
-    (1.665, +0.068, 0.116, 0.040, 0.145),
-    (1.720, +0.060, 0.124, 0.118, 0.150),
-    (1.778, +0.058, 0.120, 0.124, 0.142),
-    (1.835, +0.056, 0.072, 0.082, 0.088),
+# Tight, tailored cranial hair silhouette hugging temples (rx ~ 0.098..0.104, zero afro puff!)
+hr_levels = [
+    (1.648, +0.074, 0.090, 0.024, 0.128),  # Tapered back nape hairline
+    (1.692, +0.066, 0.096, 0.058, 0.136),  # Sleek above-ear sideburn level
+    (1.744, +0.058, 0.103, 0.098, 0.138),  # Forehead temple volume
+    (1.796, +0.056, 0.102, 0.106, 0.132),  # Natural wavy crown
+    (1.836, +0.056, 0.068, 0.076, 0.084),  # Top crown dome
 ]
 h_r = []
-for ri, (z, cy, rx, ryf, ryb) in enumerate(hr_rings):
+for ri, (z, cy, rx, ryf, ryb) in enumerate(hr_levels):
     rv = []
-    for i in range(10):
-        ang = (2.0 * math.pi * i) / 10
-        sa, ca = math.sin(ang), math.cos(ang)
+    for i in range(16):
+        ang = (2.0 * math.pi * i) / 16
+        sa, ca = math.sin(ang), math.cos(ang)  # ca=+1 is front (-Y), ca=-1 is back (+Y)
         r_f = ryf if ca >= 0 else ryb
-        bump = 0.010 * ((i + ri) % 2)
-        z_off = (0.065 if (ri == 0 and ca > 0.25) else (-0.015 if (ri == 1 and ca > 0.5) else 0.0))
-        rv.append(bm_hr.verts.new(V(sa * (rx + bump), cy - ca * (r_f + bump), z + z_off)))
+        wave = 0.004 * math.sin(ang * 4.0 + ri * 0.9) + 0.003 * math.cos(ang * 6.0)
+        if ri == 0 and ca > -0.15:
+            z_adj = 0.112 * max(0.0, ca + 0.15)
+        elif ri == 1 and ca > 0.15:
+            z_adj = 0.068 * max(0.0, ca - 0.15)
+        elif ri == 2 and ca > 0.55:
+            # Clean off-center curtain part opening showing forehead & eyebrows!
+            part_open = math.exp(-((sa + 0.15) * 4.2) ** 2)
+            z_adj = 0.026 * part_open + 0.010 * max(0.0, ca - 0.55)
+        else:
+            z_adj = 0.0
+        rv.append(bm_hr.verts.new(V(sa * (rx + wave), cy - ca * (r_f + wave), z + z_adj)))
     h_r.append(rv)
+
 for ri in range(len(h_r) - 1):
-    for i in range(10):
-        ni = (i + 1) % 10
+    for i in range(16):
+        ni = (i + 1) % 16
         bm_hr.faces.new((h_r[ri][i], h_r[ri][ni], h_r[ri+1][ni], h_r[ri+1][i]))
 hcr = bm_hr.verts.new(V(0.0, +0.056, 1.852))
-for i in range(10):
-    ni = (i + 1) % 10
+for i in range(16):
+    ni = (i + 1) % 16
     bm_hr.faces.new((h_r[-1][i], h_r[-1][ni], hcr))
+
+def add_hair_lock(pts_xyz_w):
+    rings = []
+    for x, y, z, w, th in pts_xyz_w:
+        r = [
+            bm_hr.verts.new(V(x - w, y,      z + th)),
+            bm_hr.verts.new(V(x + w, y,      z + th)),
+            bm_hr.verts.new(V(x + w, y + th, z - th)),
+            bm_hr.verts.new(V(x - w, y + th, z - th)),
+        ]
+        rings.append(r)
+    for k in range(len(rings) - 1):
+        r0, r1 = rings[k], rings[k+1]
+        for j in range(4):
+            nj = (j + 1) % 4
+            bm_hr.faces.new((r0[j], r0[nj], r1[nj], r1[j]))
+    tip = rings[-1]
+    bm_hr.faces.new((tip[0], tip[1], tip[2], tip[3]))
+
+# Sleek swept comma bang (+X side) hugging forehead naturally above eyebrow
+add_hair_lock([
+    (-0.010, -0.048, 1.808, 0.022, 0.011),
+    (+0.034, -0.062, 1.784, 0.026, 0.011),
+    (+0.072, -0.042, 1.752, 0.020, 0.009),
+    (+0.092, -0.004, 1.720, 0.012, 0.006),
+])
+# Sleek swept curtain bang (-X side)
+add_hair_lock([
+    (-0.016, -0.048, 1.806, 0.020, 0.011),
+    (-0.052, -0.058, 1.780, 0.024, 0.011),
+    (-0.082, -0.036, 1.748, 0.018, 0.009),
+    (-0.094, -0.002, 1.718, 0.011, 0.006),
+])
+# Tapered sideburn locks framing the ears
+for s in (+1.0, -1.0):
+    add_hair_lock([
+        (0.092 * s, +0.008, 1.734, 0.012, 0.008),
+        (0.090 * s, +0.016, 1.702, 0.010, 0.007),
+        (0.086 * s, +0.022, 1.672, 0.006, 0.005),
+    ])
+
 acc_hair = make_mesh_part("Acc_MessyHair", bm_hr, "Headwear", smooth=True)
 uv_hr = acc_hair.data.uv_layers.active
 for poly in acc_hair.data.polygons:
     for li in poly.loop_indices:
         vco = acc_hair.data.vertices[acc_hair.data.loops[li].vertex_index].co
         cox, coz = vco.x / (X_MUL * S), vco.z / S
-        uv_hr.data[li].uv = (float(0.05 + np.clip((cox + 0.13)/0.26, 0, 1)*0.90), float(0.05 + np.clip((coz - 1.65)/0.21, 0, 1)*0.90))
+        uv_hr.data[li].uv = (float(0.05 + np.clip((cox + 0.13)/0.26, 0, 1)*0.90), float(0.05 + np.clip((coz - 1.63)/0.24, 0, 1)*0.90))
 set_weights(acc_hair, lambda cm: {'head_022': 1.0})
 
 # --- ACC 3: Acc_OvalShades ---

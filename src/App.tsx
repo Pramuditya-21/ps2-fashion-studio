@@ -86,7 +86,7 @@ function createInitialSlots(): Record<MatSlotKey, SlotTexState> {
   for (const mk of ALL_MAT_SLOTS) {
     out[mk] = {
       img: null,
-      srcUrl: PRESETS.alpine.textures[mk],
+      srcUrl: PRESETS.praja.textures[mk],
       scale: 1,
       offX: 0,
       offY: 0,
@@ -172,9 +172,9 @@ function StudioWorkspace({
 
   const [loadingRig, setLoadingRig] = useState(true);
   const [gender, setGender] = useState<GenderKey>("male");
-  const [activePreset, setActivePreset] = useState<string>("alpine");
+  const [activePreset, setActivePreset] = useState<string>("praja");
   const [leftTab, setLeftTab] = useState<"wardrobe" | "engine">("wardrobe");
-  const [cuts, setCuts] = useState<CutsState>({ ...PRESETS.alpine.cuts });
+  const [cuts, setCuts] = useState<CutsState>({ ...PRESETS.praja.cuts });
 
   const [activeMat, setActiveMat] = useState<MatSlotKey>("Top");
   const [composerLayer, setComposerLayer] = useState<"fabric" | "decal">("fabric");
@@ -264,7 +264,7 @@ function StudioWorkspace({
         })
       );
       await eng.loadGenderRig("male");
-      const st = eng.updateVisibility(PRESETS.alpine.cuts);
+      const st = eng.updateVisibility(PRESETS.praja.cuts);
       setSlots(nextSlots);
       setStats(st);
       setLoadingRig(false);
@@ -767,7 +767,7 @@ function StudioWorkspace({
                   <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                     Modular Silhouette
                   </span>
-                  <span className="font-mono text-[10px] text-primary">24 MESHES</span>
+                  <span className="font-mono text-[10px] text-primary">25 MESHES</span>
                 </div>
 
                 {CUT_CATEGORIES.map((cat) => (
