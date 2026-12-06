@@ -28,13 +28,14 @@ export class ViewportEngine {
   canvasesByKey: Record<MatSlotKey, HTMLCanvasElement>;
   texturesByKey: Partial<Record<MatSlotKey, THREE.CanvasTexture>> = {};
 
+  currentGender: GenderKey = "praja1to1";
   poseMode: PoseMode = "stance";
   shoulderStyle: ShoulderStyleKey = "Drop";
   unlit = false;
   wireframe = false;
   nearest = false;
   quantize = false;
-  ps2Res = 512;
+  ps2Res = 1024;
   chromaGreen = false;
 
   private animId = 0;
@@ -137,8 +138,11 @@ export class ViewportEngine {
   }
 
   async loadGenderRig(gender: GenderKey): Promise<void> {
+    this.currentGender = gender;
     const url =
-      gender === "female"
+      gender === "praja1to1"
+        ? "/assets/praja_1to1_rigged.glb"
+        : gender === "female"
         ? "/assets/gorpcore_wardrobe_female.glb"
         : "/assets/gorpcore_wardrobe_male.glb";
     const loader = new GLTFLoader();
@@ -204,14 +208,21 @@ export class ViewportEngine {
 
   updateVisibility(cuts: CutsState): { totalTris: number; partBreakdown: { name: string; tris: number }[] } {
     this.shoulderStyle = cuts.shoulder;
-    const activeSet = new Set<string>(["Skin_HeadHands", resolveTopMeshName(cuts)]);
-    if (cuts.top === "Top_BoxyTee") {
-      activeSet.add("Skin_Forearms");
+    const isPraja1to1 = this.currentGender === "praja1to1";
+    const activeSet = new Set<string>(
+      isPraja1to1
+        ? ["Praja_HeadHands", "Praja_Top", "Praja_Bottom", "Praja_Shoes"]
+        : ["Skin_HeadHands", resolveTopMeshName(cuts)]
+    );
+    if (!isPraja1to1) {
+      if (cuts.top === "Top_BoxyTee") {
+        activeSet.add("Skin_Forearms");
+      }
+      (["bottom", "shoes", "headwear", "shades", "bag"] as const).forEach((k) => {
+        const v = cuts[k];
+        if (v && v !== "none") activeSet.add(v);
+      });
     }
-    (["bottom", "shoes", "headwear", "shades", "bag"] as const).forEach((k) => {
-      const v = cuts[k];
-      if (v && v !== "none") activeSet.add(v);
-    });
 
     let totalTris = 0;
     const partBreakdown: { name: string; tris: number }[] = [];
@@ -333,16 +344,19 @@ export class ViewportEngine {
     const slotMeshes = Object.values(this.meshesByName).filter((m) => m.userData.slotMat === targetName);
     const useVC = slotMeshes.length > 0 && slotMeshes.every((m) => Boolean(m.geometry?.attributes?.color));
 
+    const wantSide = this.currentGender === "praja1to1" ? THREE.DoubleSide : THREE.FrontSide;
     let mat = this.matsByKey[matKey];
     const isBasic = Boolean(mat && (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial);
     const prevVC = Boolean(mat && (mat as THREE.MeshStandardMaterial).vertexColors);
-    if (!mat || isBasic !== this.unlit || prevVC !== useVC) {
+    const prevSide = mat ? mat.side : wantSide;
+    if (!mat || isBasic !== this.unlit || prevVC !== useVC || prevSide !== wantSide) {
       mat = this.unlit
         ? new THREE.MeshBasicMaterial({
             name: "Mat_" + matKey,
             map: tex,
             vertexColors: useVC,
             wireframe: this.wireframe,
+            side: wantSide,
           })
         : new THREE.MeshStandardMaterial({
             name: "Mat_" + matKey,
@@ -352,6 +366,7 @@ export class ViewportEngine {
             metalness: 0.0,
             flatShading: false,
             wireframe: this.wireframe,
+            side: wantSide,
           });
       this.matsByKey[matKey] = mat;
     } else {
@@ -366,6 +381,13 @@ export class ViewportEngine {
   }
 
   getActiveMeshForMat(matKey: MatSlotKey, cuts: CutsState): THREE.Mesh | null {
+    if (this.currentGender === "praja1to1") {
+      if (matKey === "Skin") return this.meshesByName["Praja_HeadHands"] || null;
+      if (matKey === "Top") return this.meshesByName["Praja_Top"] || null;
+      if (matKey === "Bottom") return this.meshesByName["Praja_Bottom"] || null;
+      if (matKey === "Shoes") return this.meshesByName["Praja_Shoes"] || null;
+      return null;
+    }
     if (matKey === "Skin") return this.meshesByName["Skin_HeadHands"] || null;
     if (matKey === "Top") return this.meshesByName[resolveTopMeshName(cuts)] || null;
     const map: Record<string, MatSlotKey> = {
@@ -420,29 +442,43 @@ export class ViewportEngine {
       return;
     }
 
-    if (this.poseMode === "stance" || this.poseMode === "spin") {
-      // Natural straight standing legs matching 1:1 turnaround + level sneaker soles on ground!
-      this.rotateBoneWorldAxis("thigh_l_03", zAxis, -4.6);
-      this.rotateBoneWorldAxis("thigh_r_036", zAxis, +4.6);
-      this.rotateBoneWorldAxis("foot_l_05", zAxis, +4.6);
-      this.rotateBoneWorldAxis("foot_r_038", zAxis, -4.6);
+    const is1to1 = this.currentGender === "praja1to1";
 
-      // Squared & Drop-Boxy keep clavicles horizontal (0deg); Raglan drops clavicles!
-      const isRaglan = this.shoulderStyle === "Raglan";
-      const clavDrop = isRaglan ? 8 : 0;
-      const armDrop = isRaglan ? 16 : 20;
-      if (clavDrop !== 0) {
-        this.rotateBoneWorldAxis("clavicle_l_09", zAxis, -clavDrop);
-        this.rotateBoneWorldAxis("clavicle_r_023", zAxis, +clavDrop);
+    if (this.poseMode === "stance" || this.poseMode === "spin") {
+      if (is1to1) {
+        // 1:1 Praja already stands with straight vertical legs & relaxed A-pose arms!
+        this.rotateBoneWorldAxis("arm_l_010", zAxis, -14);
+        this.rotateBoneWorldAxis("arm_r_024", zAxis, +14);
+        this.rotateBoneWorldAxis("forearm_l_011", zAxis, -4);
+        this.rotateBoneWorldAxis("forearm_r_025", zAxis, +4);
+        this.rotateBoneWorldAxis("forearm_l_011", xAxis, -6);
+        this.rotateBoneWorldAxis("forearm_r_025", xAxis, -6);
+        this.rotateBoneWorldAxis("head_022", yAxis, 3);
+        this.rotateBoneWorldAxis("head_022", xAxis, -1.5);
+      } else {
+        // Natural straight standing legs matching 1:1 turnaround + level sneaker soles on ground!
+        this.rotateBoneWorldAxis("thigh_l_03", zAxis, -4.6);
+        this.rotateBoneWorldAxis("thigh_r_036", zAxis, +4.6);
+        this.rotateBoneWorldAxis("foot_l_05", zAxis, +4.6);
+        this.rotateBoneWorldAxis("foot_r_038", zAxis, -4.6);
+
+        // Squared & Drop-Boxy keep clavicles horizontal (0deg); Raglan drops clavicles!
+        const isRaglan = this.shoulderStyle === "Raglan";
+        const clavDrop = isRaglan ? 8 : 0;
+        const armDrop = isRaglan ? 16 : 20;
+        if (clavDrop !== 0) {
+          this.rotateBoneWorldAxis("clavicle_l_09", zAxis, -clavDrop);
+          this.rotateBoneWorldAxis("clavicle_r_023", zAxis, +clavDrop);
+        }
+        this.rotateBoneWorldAxis("arm_l_010", zAxis, -armDrop);
+        this.rotateBoneWorldAxis("arm_r_024", zAxis, +armDrop);
+        this.rotateBoneWorldAxis("forearm_l_011", zAxis, -6);
+        this.rotateBoneWorldAxis("forearm_r_025", zAxis, +6);
+        this.rotateBoneWorldAxis("forearm_l_011", xAxis, -8);
+        this.rotateBoneWorldAxis("forearm_r_025", xAxis, -8);
+        this.rotateBoneWorldAxis("head_022", yAxis, 4);
+        this.rotateBoneWorldAxis("head_022", xAxis, -2);
       }
-      this.rotateBoneWorldAxis("arm_l_010", zAxis, -armDrop);
-      this.rotateBoneWorldAxis("arm_r_024", zAxis, +armDrop);
-      this.rotateBoneWorldAxis("forearm_l_011", zAxis, -6);
-      this.rotateBoneWorldAxis("forearm_r_025", zAxis, +6);
-      this.rotateBoneWorldAxis("forearm_l_011", xAxis, -8);
-      this.rotateBoneWorldAxis("forearm_r_025", xAxis, -8);
-      this.rotateBoneWorldAxis("head_022", yAxis, 4);
-      this.rotateBoneWorldAxis("head_022", xAxis, -2);
       if (this.poseMode === "spin") {
         this.charRoot.rotation.y = t * 0.85;
       }
@@ -450,32 +486,48 @@ export class ViewportEngine {
     }
 
     if (this.poseMode === "walk") {
-      const w = t * 5.2;
+      const w = t * 5.0;
       const swing = Math.sin(w);
       const opp = -swing;
-      this.rotateBoneWorldAxis("thigh_l_03", zAxis, -4.2);
-      this.rotateBoneWorldAxis("thigh_r_036", zAxis, +4.2);
-      this.rotateBoneWorldAxis("foot_l_05", zAxis, +4.2);
-      this.rotateBoneWorldAxis("foot_r_038", zAxis, -4.2);
-      const isRaglan = this.shoulderStyle === "Raglan";
-      if (isRaglan) {
-        this.rotateBoneWorldAxis("clavicle_l_09", zAxis, -8);
-        this.rotateBoneWorldAxis("clavicle_r_023", zAxis, +8);
-      }
-      const armBase = isRaglan ? 20 : 26;
-      this.rotateBoneWorldAxis("arm_l_010", zAxis, -armBase);
-      this.rotateBoneWorldAxis("arm_r_024", zAxis, +armBase);
-      this.rotateBoneWorldAxis("arm_l_010", xAxis, opp * 22);
-      this.rotateBoneWorldAxis("arm_r_024", xAxis, swing * 22);
-      this.rotateBoneWorldAxis("forearm_l_011", xAxis, -18 + Math.max(0, opp) * 14);
-      this.rotateBoneWorldAxis("forearm_r_025", xAxis, -18 + Math.max(0, swing) * 14);
+      if (is1to1) {
+        this.rotateBoneWorldAxis("arm_l_010", zAxis, -17);
+        this.rotateBoneWorldAxis("arm_r_024", zAxis, +17);
+        this.rotateBoneWorldAxis("arm_l_010", xAxis, opp * 18);
+        this.rotateBoneWorldAxis("arm_r_024", xAxis, swing * 18);
+        this.rotateBoneWorldAxis("forearm_l_011", xAxis, -14 + Math.max(0, opp) * 12);
+        this.rotateBoneWorldAxis("forearm_r_025", xAxis, -14 + Math.max(0, swing) * 12);
 
-      this.rotateBoneWorldAxis("thigh_l_03", xAxis, swing * 26);
-      this.rotateBoneWorldAxis("thigh_r_036", xAxis, opp * 26);
-      this.rotateBoneWorldAxis("calf_l_04", xAxis, Math.max(0, -swing) * 34 + 6);
-      this.rotateBoneWorldAxis("calf_r_037", xAxis, Math.max(0, -opp) * 34 + 6);
-      this.rotateBoneWorldAxis("spine_02_08", yAxis, opp * 5);
-      this.rotateBoneWorldAxis("head_022", yAxis, swing * 3);
+        this.rotateBoneWorldAxis("thigh_l_03", xAxis, swing * 22);
+        this.rotateBoneWorldAxis("thigh_r_036", xAxis, opp * 22);
+        this.rotateBoneWorldAxis("calf_l_04", xAxis, Math.max(0, -swing) * 28 + 4);
+        this.rotateBoneWorldAxis("calf_r_037", xAxis, Math.max(0, -opp) * 28 + 4);
+        this.rotateBoneWorldAxis("spine_02_08", yAxis, opp * 4);
+        this.rotateBoneWorldAxis("head_022", yAxis, swing * 2.5);
+      } else {
+        this.rotateBoneWorldAxis("thigh_l_03", zAxis, -4.2);
+        this.rotateBoneWorldAxis("thigh_r_036", zAxis, +4.2);
+        this.rotateBoneWorldAxis("foot_l_05", zAxis, +4.2);
+        this.rotateBoneWorldAxis("foot_r_038", zAxis, -4.2);
+        const isRaglan = this.shoulderStyle === "Raglan";
+        if (isRaglan) {
+          this.rotateBoneWorldAxis("clavicle_l_09", zAxis, -8);
+          this.rotateBoneWorldAxis("clavicle_r_023", zAxis, +8);
+        }
+        const armBase = isRaglan ? 20 : 26;
+        this.rotateBoneWorldAxis("arm_l_010", zAxis, -armBase);
+        this.rotateBoneWorldAxis("arm_r_024", zAxis, +armBase);
+        this.rotateBoneWorldAxis("arm_l_010", xAxis, opp * 22);
+        this.rotateBoneWorldAxis("arm_r_024", xAxis, swing * 22);
+        this.rotateBoneWorldAxis("forearm_l_011", xAxis, -18 + Math.max(0, opp) * 14);
+        this.rotateBoneWorldAxis("forearm_r_025", xAxis, -18 + Math.max(0, swing) * 14);
+
+        this.rotateBoneWorldAxis("thigh_l_03", xAxis, swing * 26);
+        this.rotateBoneWorldAxis("thigh_r_036", xAxis, opp * 26);
+        this.rotateBoneWorldAxis("calf_l_04", xAxis, Math.max(0, -swing) * 34 + 6);
+        this.rotateBoneWorldAxis("calf_r_037", xAxis, Math.max(0, -opp) * 34 + 6);
+        this.rotateBoneWorldAxis("spine_02_08", yAxis, opp * 5);
+        this.rotateBoneWorldAxis("head_022", yAxis, swing * 3);
+      }
     }
   }
 

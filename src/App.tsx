@@ -49,6 +49,7 @@ import {
   CUT_CATEGORIES,
   DYE_SWATCHES,
   MAT_UV_STROKE,
+  PRAJA_1TO1_ATLAS,
   PRESETS,
   SHOULDER_STYLES,
   STARTER_SWATCHES,
@@ -63,6 +64,7 @@ import {
 import { ViewportEngine } from "./studio/ViewportEngine";
 
 const ALL_MAT_SLOTS: MatSlotKey[] = ["Top", "Bottom", "Shoes", "Headwear", "Shades", "Bag", "Skin"];
+const PRAJA_1TO1_SLOTS: MatSlotKey[] = ["Top", "Bottom", "Shoes", "Skin"];
 
 const imgMemo = new Map<string, Promise<HTMLImageElement>>();
 function loadImgCached(url: string): Promise<HTMLImageElement> {
@@ -81,17 +83,18 @@ function loadImgCached(url: string): Promise<HTMLImageElement> {
   return imgMemo.get(url)!;
 }
 
-function createInitialSlots(): Record<MatSlotKey, SlotTexState> {
+function createInitialSlots(for1to1 = true): Record<MatSlotKey, SlotTexState> {
   const out = {} as Record<MatSlotKey, SlotTexState>;
   for (const mk of ALL_MAT_SLOTS) {
+    const use1to1 = for1to1 && PRAJA_1TO1_SLOTS.includes(mk);
     out[mk] = {
       img: null,
-      srcUrl: PRESETS.praja.textures[mk],
+      srcUrl: use1to1 ? PRAJA_1TO1_ATLAS : PRESETS.praja.textures[mk],
       scale: 1,
       offX: 0,
       offY: 0,
       bright: 100,
-      contrast: 105,
+      contrast: use1to1 ? 102 : 105,
       tintColor: "#ffffff",
       tintAmt: 0,
       flipX: false,
@@ -119,9 +122,12 @@ function drawMeshUVWireframe(
   if (!mesh || !mesh.geometry || !mesh.geometry.attributes.uv) return;
   const uv = mesh.geometry.attributes.uv;
   const idx = mesh.geometry.index;
+  const triCount = idx ? idx.count / 3 : uv.count / 3;
+  const isDense = triCount > 2500;
   ctx.save();
   ctx.strokeStyle = strokeColor;
-  ctx.lineWidth = lineWidth;
+  ctx.globalAlpha = isDense ? 0.55 : 0.85;
+  ctx.lineWidth = isDense ? 0.65 : lineWidth;
   ctx.beginPath();
   const tri = (a: number, b: number, c: number) => {
     const ax = uv.getX(a) * size,
@@ -135,10 +141,11 @@ function drawMeshUVWireframe(
     ctx.lineTo(cx, cy);
     ctx.lineTo(ax, ay);
   };
+  const step = triCount > 10000 ? 2 : 1;
   if (idx) {
-    for (let i = 0; i < idx.count; i += 3) tri(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2));
+    for (let i = 0; i < idx.count; i += 3 * step) tri(idx.getX(i), idx.getX(i + 1), idx.getX(i + 2));
   } else {
-    for (let i = 0; i < uv.count; i += 3) tri(i, i + 1, i + 2);
+    for (let i = 0; i < uv.count; i += 3 * step) tri(i, i + 1, i + 2);
   }
   ctx.stroke();
   ctx.restore();
@@ -171,17 +178,17 @@ function StudioWorkspace({
   });
 
   const [loadingRig, setLoadingRig] = useState(true);
-  const [gender, setGender] = useState<GenderKey>("male");
+  const [gender, setGender] = useState<GenderKey>("praja1to1");
   const [activePreset, setActivePreset] = useState<string>("praja");
   const [leftTab, setLeftTab] = useState<"wardrobe" | "engine">("wardrobe");
   const [cuts, setCuts] = useState<CutsState>({ ...PRESETS.praja.cuts });
 
   const [activeMat, setActiveMat] = useState<MatSlotKey>("Top");
   const [composerLayer, setComposerLayer] = useState<"fabric" | "decal">("fabric");
-  const [slots, setSlots] = useState<Record<MatSlotKey, SlotTexState>>(createInitialSlots);
+  const [slots, setSlots] = useState<Record<MatSlotKey, SlotTexState>>(() => createInitialSlots(true));
   const [uploadQueue, setUploadQueue] = useState<FileUploadItem[]>([]);
 
-  const [ps2Res, setPs2Res] = useState<"64" | "128" | "256" | "512">("512");
+  const [ps2Res, setPs2Res] = useState<"64" | "128" | "256" | "512" | "1024">("1024");
   const [quantize, setQuantize] = useState(false);
   const [nearest, setNearest] = useState(false);
   const [unlit, setUnlit] = useState(false);
@@ -194,7 +201,7 @@ function StudioWorkspace({
   const [stats, setStats] = useState<{
     totalTris: number;
     partBreakdown: { name: string; tris: number }[];
-  }>({ totalTris: 1210, partBreakdown: [] });
+  }>({ totalTris: 39539, partBreakdown: [] });
 
   const [exportBtnState, setExportBtnState] = useState<ButtonState>("idle");
   const [islandInspectOpen, setIslandInspectOpen] = useState(false);
@@ -255,15 +262,15 @@ function StudioWorkspace({
 
     (async () => {
       setLoadingRig(true);
-      // Preload default preset images
-      const nextSlots = createInitialSlots();
+      // Preload 1:1 Praja Atlas + default preset images
+      const nextSlots = createInitialSlots(true);
       await Promise.all(
         ALL_MAT_SLOTS.map(async (mk) => {
           nextSlots[mk].img = await loadImgCached(nextSlots[mk].srcUrl);
           eng.renderSlotCanvas(mk, nextSlots[mk]);
         })
       );
-      await eng.loadGenderRig("male");
+      await eng.loadGenderRig("praja1to1");
       const st = eng.updateVisibility(PRESETS.praja.cuts);
       setSlots(nextSlots);
       setStats(st);
@@ -277,10 +284,10 @@ function StudioWorkspace({
     };
   }, []);
 
-  // Re-sync UV stage whenever active slot, showUV, cuts, or slots change
+  // Re-sync UV stage whenever active slot, showUV, cuts, slots, or loaded rig/stats change
   useEffect(() => {
     redrawUVStage(activeMat, slots, cuts);
-  }, [activeMat, slots, cuts, showUV, composerLayer, redrawUVStage]);
+  }, [activeMat, slots, cuts, showUV, composerLayer, stats, gender, redrawUVStage]);
 
   // Recording timer
   useEffect(() => {
@@ -310,26 +317,94 @@ function StudioWorkspace({
     []
   );
 
-  const handleGenderChange = async (nextGender: GenderKey) => {
+  const handleGenderChange = async (nextGender: GenderKey, silent = false) => {
     if (nextGender === gender || !engineRef.current) return;
+    const prevGender = gender;
     setGender(nextGender);
     setLoadingRig(true);
-    await engineRef.current.loadGenderRig(nextGender);
-    ALL_MAT_SLOTS.forEach((mk) => engineRef.current!.renderSlotCanvas(mk, slots[mk]));
-    const st = engineRef.current.updateVisibility(cuts);
+    const eng = engineRef.current;
+
+    // Auto-sync UV atlas when crossing between 1:1 Sculpted Praja and Modular 25-Mesh Wardrobe!
+    const nextSlots = { ...slots };
+    const crossingTo1to1 = nextGender === "praja1to1" && prevGender !== "praja1to1";
+    const crossingToModular = nextGender !== "praja1to1" && prevGender === "praja1to1";
+    let nextActiveMat = activeMat;
+    if (crossingTo1to1) {
+      if (!PRAJA_1TO1_SLOTS.includes(activeMat)) {
+        nextActiveMat = "Top";
+        setActiveMat("Top");
+      }
+      const atlasImg = await loadImgCached(PRAJA_1TO1_ATLAS);
+      for (const mk of PRAJA_1TO1_SLOTS) {
+        nextSlots[mk] = {
+          ...nextSlots[mk],
+          img: atlasImg,
+          srcUrl: PRAJA_1TO1_ATLAS,
+          scale: 1,
+          offX: 0,
+          offY: 0,
+          bright: 100,
+          contrast: 102,
+          tintAmt: 0,
+          tintColor: "#ffffff",
+          flipX: false,
+        };
+      }
+    } else if (crossingToModular) {
+      const p = PRESETS[activePreset || "praja"] || PRESETS.praja;
+      await Promise.all(
+        ALL_MAT_SLOTS.map(async (mk) => {
+          const im = await loadImgCached(p.textures[mk]);
+          nextSlots[mk] = {
+            ...nextSlots[mk],
+            img: im,
+            srcUrl: p.textures[mk],
+            scale: 1,
+            offX: 0,
+            offY: 0,
+            bright: 100,
+            contrast: 105,
+            tintAmt: 0,
+            tintColor: "#ffffff",
+            flipX: false,
+          };
+        })
+      );
+    }
+
+    await eng.loadGenderRig(nextGender);
+    ALL_MAT_SLOTS.forEach((mk) => eng.renderSlotCanvas(mk, nextSlots[mk]));
+    const st = eng.updateVisibility(cuts);
+    setSlots(nextSlots);
     setStats(st);
     setLoadingRig(false);
-    showToast({
-      title: `Switched to ${nextGender === "female" ? "Female (1.71m)" : "Male (1.82m)"} Rig`,
-      description: "All 16 modular Gorpcore cuttingans fitted to 48-bone armature.",
-      status: "info",
-    });
+    redrawUVStage(nextActiveMat, nextSlots, cuts);
+
+    if (!silent) {
+      showToast({
+        title:
+          nextGender === "praja1to1"
+            ? "1:1 Praja Sculpted Hero Active"
+            : `Switched to ${nextGender === "female" ? "Female (1.71m)" : "Male (1.82m)"} Rig`,
+        description:
+          nextGender === "praja1to1"
+            ? "39.5k-tri turnaround sculpt · 22-bone rig · 4 dye/UV slots."
+            : "All 25 modular Gorpcore cuttingans fitted to 48-bone armature.",
+        status: "info",
+      });
+    }
   };
 
   const handleApplyPreset = async (presetKey: string) => {
     const p = PRESETS[presetKey];
     const eng = engineRef.current;
     if (!p || !eng) return;
+    if (gender === "praja1to1") {
+      setGender("male");
+      setLoadingRig(true);
+      await eng.loadGenderRig("male");
+      setLoadingRig(false);
+    }
     setActivePreset(presetKey);
     setCuts({ ...p.cuts });
 
@@ -362,10 +437,13 @@ function StudioWorkspace({
     });
   };
 
-  const handleCutChange = (catKey: CutCategoryKey, val: string, matKey: MatSlotKey) => {
+  const handleCutChange = async (catKey: CutCategoryKey, val: string, matKey: MatSlotKey) => {
     const nextCuts = { ...cuts, [catKey]: val };
     setCuts(nextCuts);
     setActivePreset("");
+    if (gender === "praja1to1" && engineRef.current) {
+      await handleGenderChange("male", true);
+    }
     if (engineRef.current) {
       setStats(engineRef.current.updateVisibility(nextCuts));
     }
@@ -377,6 +455,27 @@ function StudioWorkspace({
   const handleRandomize = async () => {
     const eng = engineRef.current;
     if (!eng) return;
+    if (gender === "praja1to1") {
+      // Randomize garment dye tints across Jacket, Cargo, and Sneakers on 1:1 Praja!
+      const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+      const nextSlots = { ...slots };
+      for (const mk of ["Top", "Bottom", "Shoes"] as MatSlotKey[]) {
+        const dye = Math.random() > 0.25 ? pick(DYE_SWATCHES.slice(1)) : DYE_SWATCHES[0];
+        nextSlots[mk] = {
+          ...nextSlots[mk],
+          tintColor: dye.color,
+          tintAmt: dye.value === "none" ? 0 : 48,
+        };
+        eng.renderSlotCanvas(mk, nextSlots[mk]);
+      }
+      setSlots(nextSlots);
+      showToast({
+        title: "Randomized 1:1 Praja Colorway",
+        description: "Garment dye applied to Jacket, Cargo & Sneakers",
+        status: "info",
+      });
+      return;
+    }
     const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
     const nextCuts: CutsState = {
       top: pick(CUT_CATEGORIES[0].options).value,
@@ -540,14 +639,20 @@ function StudioWorkspace({
     setExportBtnState("loading");
     try {
       await new Promise((r) => setTimeout(r, 320));
-      const fname = `ps2_${gender}_${cuts.top.replace("Top_", "").toLowerCase()}_${cuts.bottom
-        .replace("Bottom_", "")
-        .toLowerCase()}.glb`;
+      const fname =
+        gender === "praja1to1"
+          ? `praja_1to1_sculpted_rigged_${ps2Res}px.glb`
+          : `ps2_${gender}_${cuts.top.replace("Top_", "").toLowerCase()}_${cuts.bottom
+              .replace("Bottom_", "")
+              .toLowerCase()}.glb`;
       const { sizeKB } = await eng.exportRiggedGLB(fname);
       setExportBtnState("success");
       showToast({
         title: `Rigged .GLB Exported (${sizeKB} KB)`,
-        description: `${fname} · 48-bone Mixamo/Three.js ready`,
+        description:
+          gender === "praja1to1"
+            ? `${fname} · 1:1 Sculpted 22-bone Three.js/Blender ready`
+            : `${fname} · 48-bone Mixamo/Three.js ready`,
         status: "success",
       });
       setTimeout(() => setExportBtnState("idle"), 2000);
@@ -615,7 +720,7 @@ function StudioWorkspace({
           </div>
         </div>
 
-        {/* Gender Pill Switcher (beUI Tabs) */}
+        {/* Rig Mode Switcher (beUI Tabs): 1:1 Sculpted Hero + Modular Male & Female */}
         <div className="hidden md:flex items-center gap-2">
           <Tabs
             value={gender}
@@ -624,6 +729,10 @@ function StudioWorkspace({
             sound
           >
             <TabsList className="h-9 bg-secondary/90 p-1">
+              <TabsTrigger value="praja1to1" className="gap-1.5 px-3 py-1 text-xs">
+                <span className="size-1.5 rounded-full bg-primary shadow-[0_0_6px_#d4ff33]" />
+                <span>1:1 Praja</span>
+              </TabsTrigger>
               <TabsTrigger value="male" className="px-3 py-1 text-xs">
                 Male · 1.82m
               </TabsTrigger>
@@ -720,6 +829,60 @@ function StudioWorkspace({
 
             {/* TAB 1: WARDROBE & PRESETS */}
             <TabsContent value="wardrobe" className="mt-3 flex flex-col gap-3">
+              {gender === "praja1to1" && (
+                <div className="flex flex-col gap-2.5 rounded-xl border border-primary/40 bg-primary/8 p-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <span className="size-2 rounded-full bg-primary shadow-[0_0_8px_#d4ff33]" />
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-primary">
+                        1:1 Sculpted Turnaround
+                      </span>
+                    </div>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {stats.totalTris.toLocaleString()} TRIS
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-foreground/80">
+                    Exact 1:1 multi-view sculpt segmented into 4 live UV slots with 22-bone walk &amp; stance rig.
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { mk: "Top" as MatSlotKey, label: "Funnel Jacket" },
+                        { mk: "Bottom" as MatSlotKey, label: "Pango Cargo" },
+                        { mk: "Shoes" as MatSlotKey, label: "NB 990v5" },
+                        { mk: "Skin" as MatSlotKey, label: "Face & Hair" },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.mk}
+                        type="button"
+                        onClick={() => setActiveMat(item.mk)}
+                        className={`press flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                          activeMat === item.mk
+                            ? "border-primary/70 bg-primary/15 text-foreground"
+                            : "border-border bg-background/70 text-foreground/80 hover:border-border-strong"
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        <span
+                          className="size-2 rounded-full"
+                          style={{ backgroundColor: MAT_UV_STROKE[item.mk] }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleGenderChange("male")}
+                    className="press mt-0.5 flex items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-background/80 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                  >
+                    <Layers className="size-3 text-primary" />
+                    <span>Swap 25 Modular Cuttingans (Male/Female) →</span>
+                  </button>
+                </div>
+              )}
+
               {/* Presets + Shuffle */}
               <div className="rounded-xl border border-border bg-secondary/45 p-3">
                 <div className="mb-2.5 flex items-center justify-between">
@@ -853,15 +1016,16 @@ function StudioWorkspace({
                   </div>
                   <Tabs
                     value={ps2Res}
-                    onValueChange={(v) => setPs2Res(v as "64" | "128" | "256" | "512")}
+                    onValueChange={(v) => setPs2Res(v as "64" | "128" | "256" | "512" | "1024")}
                     variant="segment"
                     sound
                   >
                     <TabsList className="w-full bg-background/80 p-0.5">
-                      <TabsTrigger value="64" className="flex-1 py-1 font-mono text-[11px]">64</TabsTrigger>
-                      <TabsTrigger value="128" className="flex-1 py-1 font-mono text-[11px]">128</TabsTrigger>
-                      <TabsTrigger value="256" className="flex-1 py-1 font-mono text-[11px]">256</TabsTrigger>
-                      <TabsTrigger value="512" className="flex-1 py-1 font-mono text-[11px]">512</TabsTrigger>
+                      <TabsTrigger value="64" className="flex-1 py-1 font-mono text-[10.5px]">64</TabsTrigger>
+                      <TabsTrigger value="128" className="flex-1 py-1 font-mono text-[10.5px]">128</TabsTrigger>
+                      <TabsTrigger value="256" className="flex-1 py-1 font-mono text-[10.5px]">256</TabsTrigger>
+                      <TabsTrigger value="512" className="flex-1 py-1 font-mono text-[10.5px]">512</TabsTrigger>
+                      <TabsTrigger value="1024" className="flex-1 py-1 font-mono text-[10.5px]">1K</TabsTrigger>
                     </TabsList>
                   </Tabs>
                 </div>
@@ -951,7 +1115,9 @@ function StudioWorkspace({
                     className="flex items-center gap-2 whitespace-nowrap font-mono text-[11px]"
                   >
                     <span className="size-2 shrink-0 rounded-full bg-primary shadow-[0_0_8px_#d4ff33]" />
-                    <span className="uppercase text-zinc-300">{gender}</span>
+                    <span className="uppercase text-zinc-300">
+                      {gender === "praja1to1" ? "1:1 PRAJA" : gender}
+                    </span>
                     <span className="text-zinc-600">·</span>
                     <span className="font-semibold text-primary">{stats.totalTris.toLocaleString()} TRIS</span>
                     <span className="text-zinc-600">·</span>
@@ -1039,7 +1205,11 @@ function StudioWorkspace({
           {loadingRig && (
             <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-zinc-950/80 backdrop-blur-sm">
               <div className="size-7 animate-spin rounded-full border-2 border-zinc-700 border-t-primary" />
-              <span className="font-mono text-xs text-zinc-300">Loading 48-bone PS2 Wardrobe…</span>
+              <span className="font-mono text-xs text-zinc-300">
+                {gender === "praja1to1"
+                  ? "Loading 1:1 Sculpted Praja Rig…"
+                  : "Loading 48-bone PS2 Wardrobe…"}
+              </span>
             </div>
           )}
         </main>
@@ -1070,12 +1240,14 @@ function StudioWorkspace({
               sound
             >
               <TabsList className="flex w-full bg-background/80 p-0.5">
-                {ALL_MAT_SLOTS.map((mk) => {
+                {(gender === "praja1to1" ? PRAJA_1TO1_SLOTS : ALL_MAT_SLOTS).map((mk) => {
                   const shortLabel =
                     mk === "Bottom"
-                      ? "Btm"
+                      ? gender === "praja1to1" ? "Cargo" : "Btm"
                       : mk === "Shoes"
-                      ? "Shoe"
+                      ? gender === "praja1to1" ? "NB 990" : "Shoe"
+                      : mk === "Top"
+                      ? gender === "praja1to1" ? "Jacket" : "Top"
                       : mk === "Headwear"
                       ? "Head"
                       : mk === "Shades"
