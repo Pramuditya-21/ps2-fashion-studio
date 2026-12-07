@@ -1,8 +1,18 @@
 export type GenderKey = "male" | "female" | "praja1to1" | "praja40k";
-export type PrajaTexPack = "atlas" | "photo";
+export type PrajaTexPack = "atlas" | "photo" | "clay" | "iron";
+export type MaterialFinish = "default" | "clay" | "iron";
+
 export function isCustomPrajaRig(g: GenderKey): boolean {
   return g === "praja1to1" || g === "praja40k";
 }
+
+export function detectMaterialFinish(srcUrl: string): MaterialFinish {
+  const s = (srcUrl || "").toLowerCase();
+  if (s.includes("_iron_") || s.includes("forged_iron")) return "iron";
+  if (s.includes("_clay_") || s.includes("sculpt_clay")) return "clay";
+  return "default";
+}
+
 export const PRAJA_5K_ATLAS_TEXTURES: Partial<Record<MatSlotKey, string>> = {
   Top: "/assets/textures/praja_atlas_5k_top.png",
   Bottom: "/assets/textures/praja_atlas_5k_bottom.png",
@@ -27,10 +37,38 @@ export const PRAJA_40K_PHOTO_TEXTURES: Partial<Record<MatSlotKey, string>> = {
   Shoes: "/assets/textures/praja_hy3d1_shoes.png",
   Skin: "/assets/textures/praja_hy3d1_skin.png",
 };
+export const PRAJA_5K_CLAY_TEXTURES: Partial<Record<MatSlotKey, string>> = {
+  Top: "/assets/textures/praja_clay_5k_top.png",
+  Bottom: "/assets/textures/praja_clay_5k_bottom.png",
+  Shoes: "/assets/textures/praja_clay_5k_shoes.png",
+  Skin: "/assets/textures/praja_clay_5k_skin.png",
+};
+export const PRAJA_40K_CLAY_TEXTURES: Partial<Record<MatSlotKey, string>> = {
+  Top: "/assets/textures/praja_clay_40k_top.png",
+  Bottom: "/assets/textures/praja_clay_40k_bottom.png",
+  Shoes: "/assets/textures/praja_clay_40k_shoes.png",
+  Skin: "/assets/textures/praja_clay_40k_skin.png",
+};
+export const PRAJA_5K_IRON_TEXTURES: Partial<Record<MatSlotKey, string>> = {
+  Top: "/assets/textures/praja_iron_5k_top.png",
+  Bottom: "/assets/textures/praja_iron_5k_bottom.png",
+  Shoes: "/assets/textures/praja_iron_5k_shoes.png",
+  Skin: "/assets/textures/praja_iron_5k_skin.png",
+};
+export const PRAJA_40K_IRON_TEXTURES: Partial<Record<MatSlotKey, string>> = {
+  Top: "/assets/textures/praja_iron_40k_top.png",
+  Bottom: "/assets/textures/praja_iron_40k_bottom.png",
+  Shoes: "/assets/textures/praja_iron_40k_shoes.png",
+  Skin: "/assets/textures/praja_iron_40k_skin.png",
+};
 export function getPrajaTextureMap(g: GenderKey, pack: PrajaTexPack = "atlas"): Partial<Record<MatSlotKey, string>> {
   if (g === "praja40k") {
+    if (pack === "clay") return PRAJA_40K_CLAY_TEXTURES;
+    if (pack === "iron") return PRAJA_40K_IRON_TEXTURES;
     return pack === "photo" ? PRAJA_40K_PHOTO_TEXTURES : PRAJA_40K_ATLAS_TEXTURES;
   }
+  if (pack === "clay") return PRAJA_5K_CLAY_TEXTURES;
+  if (pack === "iron") return PRAJA_5K_IRON_TEXTURES;
   return pack === "photo" ? PRAJA_5K_PHOTO_TEXTURES : PRAJA_5K_ATLAS_TEXTURES;
 }
 export const PRAJA_1TO1_TEXTURES = PRAJA_5K_ATLAS_TEXTURES;
@@ -158,6 +196,8 @@ export const STARTER_SWATCHES: Record<MatSlotKey, { label: string; url: string }
   Top: [
     { label: "Stylized Atlas Jacket", url: "/assets/textures/praja_atlas_40k_top.png" },
     { label: "Photo Funnel Jacket", url: "/assets/textures/praja_hy3d1_top.png" },
+    { label: "Sculpt Clay", url: "/assets/textures/mat_sculpt_clay.png" },
+    { label: "Forged Iron (Besi)", url: "/assets/textures/mat_forged_iron.png" },
     { label: "Asymmetric Shell", url: "/assets/textures/top_storm_asymmetric.png" },
     { label: "Carbon Gore-Tex", url: "/assets/textures/top_hardshell_black.png" },
     { label: "Washed Hiker Tee", url: "/assets/textures/top_hiker_tee_charcoal.png" },
@@ -166,6 +206,8 @@ export const STARTER_SWATCHES: Record<MatSlotKey, { label: string; url: string }
   Bottom: [
     { label: "Stylized Atlas Cargo", url: "/assets/textures/praja_atlas_40k_bottom.png" },
     { label: "Photo Pango Cargo", url: "/assets/textures/praja_hy3d1_bottom.png" },
+    { label: "Sculpt Clay", url: "/assets/textures/mat_sculpt_clay.png" },
+    { label: "Forged Iron (Besi)", url: "/assets/textures/mat_forged_iron.png" },
     { label: "Pango Olive Cargo", url: "/assets/textures/bottom_pango_olive.png" },
     { label: "Sage Parachute", url: "/assets/textures/bottom_parachute_olive.png" },
     { label: "Khaki Ripstop", url: "/assets/textures/bottom_cargo_khaki.png" },
@@ -174,28 +216,37 @@ export const STARTER_SWATCHES: Record<MatSlotKey, { label: string; url: string }
   Shoes: [
     { label: "Stylized NB 990v5", url: "/assets/textures/praja_atlas_40k_shoes.png" },
     { label: "Photo NB 990v5", url: "/assets/textures/praja_hy3d1_shoes.png" },
+    { label: "Sculpt Clay", url: "/assets/textures/mat_sculpt_clay.png" },
+    { label: "Forged Iron (Besi)", url: "/assets/textures/mat_forged_iron.png" },
     { label: "NB 990v5 Grey", url: "/assets/textures/shoes_nb990_grey.png" },
     { label: "Salomon Tan/Olive", url: "/assets/textures/shoes_salomon_tan.png" },
     { label: "Triple Black", url: "/assets/textures/bag_cordura_black.png" },
   ],
   Headwear: [
     { label: "Black Curtain Hair", url: "/assets/textures/headwear_black_curtain.png" },
+    { label: "Sculpt Clay", url: "/assets/textures/mat_sculpt_clay.png" },
+    { label: "Forged Iron (Besi)", url: "/assets/textures/mat_forged_iron.png" },
     { label: "Woodland Camo", url: "/assets/textures/headwear_camo_beanie.png" },
     { label: "Chestnut Wavy", url: "/assets/textures/headwear_messy_hair.png" },
     { label: "Stealth Nylon", url: "/assets/textures/bag_cordura_black.png" },
   ],
   Shades: [
     { label: "Obsidian Lens", url: "/assets/textures/shades_black_oval.png" },
+    { label: "Forged Iron (Besi)", url: "/assets/textures/mat_forged_iron.png" },
     { label: "Fire Iridium", url: "/assets/textures/shades_iridescent_visor.png" },
   ],
   Bag: [
     { label: "Cordura Black", url: "/assets/textures/bag_cordura_black.png" },
+    { label: "Sculpt Clay", url: "/assets/textures/mat_sculpt_clay.png" },
+    { label: "Forged Iron (Besi)", url: "/assets/textures/mat_forged_iron.png" },
     { label: "Olive Pack", url: "/assets/textures/bottom_cargo_khaki.png" },
     { label: "Camo Pack", url: "/assets/textures/headwear_camo_beanie.png" },
   ],
   Skin: [
     { label: "Stylized Atlas Face", url: "/assets/textures/praja_atlas_40k_skin.png" },
     { label: "Photo Praja Face", url: "/assets/textures/praja_hy3d1_skin.png" },
+    { label: "Sculpt Clay", url: "/assets/textures/mat_sculpt_clay.png" },
+    { label: "Forged Iron (Besi)", url: "/assets/textures/mat_forged_iron.png" },
     { label: "Praja Face UV", url: "/assets/textures/skin_face_praja.png" },
     { label: "PS2 Face 01", url: "/assets/textures/skin_face_01.png" },
   ],

@@ -437,14 +437,25 @@ function StudioWorkspace({
     );
     setSlots(nextSlots);
     redrawUVStage(activeMat, nextSlots, cuts);
-    showToast({
-      title: pack === "atlas" ? "Stylized Atlas Sheet Applied" : "Photo Wrap Texture Applied",
-      description:
-        pack === "atlas"
-          ? "Hand-painted PS2 character sheet mapped cleanly across all 4 UV slots."
-          : "Direct front/back/side photo wrap restored across all 4 UV slots.",
-      status: "success",
-    });
+    const packToast: Record<PrajaTexPack, { title: string; description: string }> = {
+      atlas: {
+        title: "Stylized Atlas Sheet Applied",
+        description: "Hand-painted PS2 character sheet mapped cleanly across all 4 UV slots.",
+      },
+      photo: {
+        title: "Photo Wrap Texture Applied",
+        description: "Direct front/back/side photo wrap restored across all 4 UV slots.",
+      },
+      clay: {
+        title: "Sculpt Clay UV Wrap Applied",
+        description: "Cycles 3D Ambient Occlusion, ridge highlights & matte studio clay grain across all 4 slots.",
+      },
+      iron: {
+        title: "Forged Iron (Besi) UV Wrap Applied",
+        description: "Brushed dark steel with baked 3D edge wear & real-time metallic reflections across all 4 slots.",
+      },
+    };
+    showToast({ ...packToast[pack], status: "success" });
   };
 
   const handleApplyPreset = async (presetKey: string) => {
@@ -940,28 +951,27 @@ function StudioWorkspace({
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handlePrajaTexPackChange("atlas")}
-                      className={`press rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
-                        prajaTexPack === "atlas"
-                          ? "border-lime-400/80 bg-lime-400/15 text-lime-300"
-                          : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Stylized Atlas
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handlePrajaTexPackChange("photo")}
-                      className={`press rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
-                        prajaTexPack === "photo"
-                          ? "border-lime-400/80 bg-lime-400/15 text-lime-300"
-                          : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Photo Wrap
-                    </button>
+                    {(
+                      [
+                        { id: "atlas" as PrajaTexPack, label: "Stylized Atlas" },
+                        { id: "photo" as PrajaTexPack, label: "Photo Wrap" },
+                        { id: "clay" as PrajaTexPack, label: "Sculpt Clay" },
+                        { id: "iron" as PrajaTexPack, label: "Besi / Iron" },
+                      ] as const
+                    ).map((tp) => (
+                      <button
+                        key={tp.id}
+                        type="button"
+                        onClick={() => handlePrajaTexPackChange(tp.id)}
+                        className={`press rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                          prajaTexPack === tp.id
+                            ? "border-lime-400/80 bg-lime-400/15 text-lime-300"
+                            : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {tp.label}
+                      </button>
+                    ))}
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
@@ -1479,18 +1489,30 @@ function StudioWorkspace({
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {STARTER_SWATCHES[activeMat].map((sw) => {
-                      const selected = curSlot.srcUrl === sw.url;
+                      let resolvedUrl = sw.url;
+                      if (isCustomPrajaRig(gender)) {
+                        if (sw.url.includes("mat_sculpt_clay")) {
+                          resolvedUrl = getPrajaTextureMap(gender, "clay")[activeMat] || sw.url;
+                        } else if (sw.url.includes("mat_forged_iron")) {
+                          resolvedUrl = getPrajaTextureMap(gender, "iron")[activeMat] || sw.url;
+                        } else if (sw.url.includes("praja_atlas_40k_")) {
+                          resolvedUrl = getPrajaTextureMap(gender, "atlas")[activeMat] || sw.url;
+                        } else if (sw.url.includes("praja_hy3d1_")) {
+                          resolvedUrl = getPrajaTextureMap(gender, "photo")[activeMat] || sw.url;
+                        }
+                      }
+                      const selected = curSlot.srcUrl === resolvedUrl;
                       return (
                         <button
                           key={sw.label}
                           type="button"
                           title={sw.label}
                           onClick={async () => {
-                            const im = await loadImgCached(sw.url);
+                            const im = await loadImgCached(resolvedUrl);
                             mutateSlot(activeMat, (prev) => ({
                               ...prev,
                               img: im,
-                              srcUrl: sw.url,
+                              srcUrl: resolvedUrl,
                             }));
                           }}
                           className={`press relative size-11 overflow-hidden rounded-lg border transition-all ${
@@ -1500,7 +1522,7 @@ function StudioWorkspace({
                           }`}
                         >
                           <img
-                            src={sw.url}
+                            src={resolvedUrl}
                             alt={sw.label}
                             className="h-full w-full object-cover [image-rendering:pixelated]"
                           />

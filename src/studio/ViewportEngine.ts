@@ -2,11 +2,14 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
+  detectMaterialFinish,
   isCustomPrajaRig,
   resolveTopMeshName,
   type CutsState,
   type GenderKey,
+  type MaterialFinish,
   type MatSlotKey,
   type PoseMode,
   type ShoulderStyleKey,
@@ -47,6 +50,8 @@ export class ViewportEngine {
   private hemiLight: THREE.HemisphereLight;
   private keyLight: THREE.DirectionalLight;
   private fillLight: THREE.DirectionalLight;
+  private metalEnvMap: THREE.Texture;
+  private slotFinishByKey: Partial<Record<MatSlotKey, MaterialFinish>> = {};
 
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
@@ -63,6 +68,11 @@ export class ViewportEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
     container.appendChild(this.renderer.domElement);
+
+    // Dedicated studio reflection cubemap strictly for Forged Iron (Besi) PBR materials!
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.metalEnvMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -252,8 +262,12 @@ export class ViewportEngine {
 
   renderSlotCanvas(matKey: MatSlotKey, slot: SlotTexState) {
     const is1to1 = isCustomPrajaRig(this.currentGender);
-    // Preserve full 1024px clarity on Praja's Face/Skin at 512px+ Studio default (still respects <=256px retro mode!)
-    const res = is1to1 && matKey === "Skin" && this.ps2Res >= 512 ? 1024 : this.ps2Res;
+    const finish = detectMaterialFinish(slot.srcUrl);
+    this.slotFinishByKey[matKey] = finish;
+    // Preserve full 1024px clarity on Praja's Face/Skin (and 3D-baked Clay/Iron!) at 512px+ Studio default
+    const want1024 =
+      is1to1 && this.ps2Res >= 512 && (matKey === "Skin" || finish === "clay" || finish === "iron");
+    const res = want1024 ? 1024 : this.ps2Res;
     const cvs = this.canvasesByKey[matKey];
     const resized = cvs.width !== res || cvs.height !== res;
     cvs.width = res;
@@ -361,27 +375,42 @@ export class ViewportEngine {
     const useVC = slotMeshes.length > 0 && slotMeshes.every((m) => Boolean(m.geometry?.attributes?.color));
 
     const is1to1 = isCustomPrajaRig(this.currentGender);
-    const isPrajaFace = is1to1 && matKey === "Skin";
+    const finish: MaterialFinish = this.slotFinishByKey[matKey] || "default";
+    const isIron = finish === "iron";
+    const isClay = finish === "clay";
+    const isPrajaFace = is1to1 && matKey === "Skin" && finish === "default";
     const wantSide = is1to1 ? THREE.DoubleSide : THREE.FrontSide;
-    // Soft-lit stylized face shading on custom Praja Skin so painted eyes/brows/cheeks pop cleanly
-    // without harsh plastic shadows over soft full-body clay geometry!
-    const wantEmissive = is1to1 ? (isPrajaFace ? 0.56 : 0.36) : 0.0;
+    // Per-slot PBR finish tuning:
+    //   - Forged Iron (Besi): high metalness (0.88), brushed roughness (0.26), studio RoomEnvironment reflection!
+    //   - Sculpt Clay       : matte studio putty (roughness 0.88, metalness 0.0, subtle 0.14 wrap so 3D folds pop!)
+    //   - Praja Face        : soft-lit stylized portrait shading (emissive 0.56, balanced diffuse)
+    //   - Standard Fabric   : matte fabric (0.36 on Praja photo/atlas, 0.0 on modular wardrobe)
+    const wantEmissive = isIron ? 0.08 : isClay ? 0.14 : is1to1 ? (isPrajaFace ? 0.56 : 0.36) : 0.0;
     const wantBaseHex = isPrajaFace ? 0xb4b4b4 : 0xffffff;
+    const wantMetalness = isIron ? 0.88 : 0.0;
+    const wantRoughness = isIron ? 0.27 : isClay ? 0.88 : isPrajaFace ? 0.98 : is1to1 ? 0.94 : 0.88;
+    const wantEnvMap = isIron ? this.metalEnvMap : null;
+
     let mat = this.matsByKey[matKey];
     const isBasic = Boolean(mat && (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial);
-    const prevVC = Boolean(mat && (mat as THREE.MeshStandardMaterial).vertexColors);
+    const stdMat = !isBasic ? (mat as THREE.MeshStandardMaterial | undefined) : undefined;
+    const prevVC = Boolean(stdMat?.vertexColors);
     const prevSide = mat ? mat.side : wantSide;
-    const prevEmissive =
-      mat && !isBasic ? (mat as THREE.MeshStandardMaterial).emissiveIntensity : wantEmissive;
-    const prevBaseHex =
-      mat && !isBasic ? (mat as THREE.MeshStandardMaterial).color.getHex() : wantBaseHex;
+    const prevEmissive = stdMat ? stdMat.emissiveIntensity : wantEmissive;
+    const prevBaseHex = stdMat ? stdMat.color.getHex() : wantBaseHex;
+    const prevMetal = stdMat ? stdMat.metalness : wantMetalness;
+    const prevRough = stdMat ? stdMat.roughness : wantRoughness;
+    const prevEnv = stdMat ? stdMat.envMap : wantEnvMap;
     if (
       !mat ||
       isBasic !== this.unlit ||
       prevVC !== useVC ||
       prevSide !== wantSide ||
       Math.abs(prevEmissive - wantEmissive) > 0.01 ||
-      prevBaseHex !== wantBaseHex
+      prevBaseHex !== wantBaseHex ||
+      Math.abs(prevMetal - wantMetalness) > 0.01 ||
+      Math.abs(prevRough - wantRoughness) > 0.01 ||
+      prevEnv !== wantEnvMap
     ) {
       mat = this.unlit
         ? new THREE.MeshBasicMaterial({
@@ -395,12 +424,14 @@ export class ViewportEngine {
             name: "Mat_" + matKey,
             color: new THREE.Color(wantBaseHex),
             map: tex,
-            emissive: is1to1 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
-            emissiveMap: is1to1 ? tex : null,
+            emissive: wantEmissive > 0 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
+            emissiveMap: wantEmissive > 0 ? tex : null,
             emissiveIntensity: wantEmissive,
+            envMap: wantEnvMap,
+            envMapIntensity: isIron ? 1.55 : 0.0,
             vertexColors: useVC,
-            roughness: isPrajaFace ? 0.98 : is1to1 ? 0.94 : 0.88,
-            metalness: 0.0,
+            roughness: wantRoughness,
+            metalness: wantMetalness,
             flatShading: false,
             wireframe: this.wireframe,
             side: wantSide,
@@ -408,7 +439,7 @@ export class ViewportEngine {
       this.matsByKey[matKey] = mat;
     } else {
       (mat as THREE.MeshStandardMaterial).map = tex;
-      if (!isBasic && is1to1) {
+      if (!isBasic && wantEmissive > 0) {
         (mat as THREE.MeshStandardMaterial).emissiveMap = tex;
       }
       (mat as THREE.MeshStandardMaterial).wireframe = this.wireframe;
@@ -660,6 +691,7 @@ export class ViewportEngine {
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.animId);
+    this.metalEnvMap.dispose();
     this.renderer.dispose();
   }
 }
