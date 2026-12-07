@@ -192,32 +192,11 @@ export const PRESETS: Record<
   {
     name: string;
     subtitle: string;
+    customRig?: GenderKey;
     cuts: CutsState;
     textures: Record<MatSlotKey, string>;
   }
 > = {
-  praja: {
-    name: "Praja Signature",
-    subtitle: "Funnel Shell (Drop) · Pango Cargo · NB 990v5",
-    cuts: {
-      top: "Top_Hardshell",
-      shoulder: "Drop",
-      bottom: "Bottom_HikingCargo",
-      shoes: "Shoes_NB990",
-      headwear: "Acc_MessyHair",
-      shades: "none",
-      bag: "none",
-    },
-    textures: {
-      Top: "/assets/textures/top_storm_asymmetric.png",
-      Bottom: "/assets/textures/bottom_pango_olive.png",
-      Shoes: "/assets/textures/shoes_nb990_grey.png",
-      Headwear: "/assets/textures/headwear_black_curtain.png",
-      Shades: "/assets/textures/shades_black_oval.png",
-      Bag: "/assets/textures/bag_cordura_black.png",
-      Skin: "/assets/textures/skin_face_praja.png",
-    },
-  },
   alpine: {
     name: "Alpine Shell",
     subtitle: "Hardshell (Squared) · Parachute · Beanie",
@@ -238,6 +217,29 @@ export const PRESETS: Record<
       Shades: "/assets/textures/shades_black_oval.png",
       Bag: "/assets/textures/bag_cordura_black.png",
       Skin: "/assets/textures/skin_face_01.png",
+    },
+  },
+  praja: {
+    name: "Praja Signature",
+    subtitle: "5K PS2 Custom Model · 4-Section UV Wrap",
+    customRig: "praja1to1",
+    cuts: {
+      top: "Top_Hardshell",
+      shoulder: "Drop",
+      bottom: "Bottom_HikingCargo",
+      shoes: "Shoes_NB990",
+      headwear: "Acc_MessyHair",
+      shades: "none",
+      bag: "none",
+    },
+    textures: {
+      Top: "/assets/textures/praja_1to1_top.png",
+      Bottom: "/assets/textures/praja_1to1_bottom.png",
+      Shoes: "/assets/textures/praja_1to1_shoes.png",
+      Headwear: "/assets/textures/headwear_black_curtain.png",
+      Shades: "/assets/textures/shades_black_oval.png",
+      Bag: "/assets/textures/bag_cordura_black.png",
+      Skin: "/assets/textures/praja_1to1_skin.png",
     },
   },
   hiker: {

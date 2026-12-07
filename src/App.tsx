@@ -83,18 +83,17 @@ function loadImgCached(url: string): Promise<HTMLImageElement> {
   return imgMemo.get(url)!;
 }
 
-function createInitialSlots(for1to1 = true): Record<MatSlotKey, SlotTexState> {
+function createInitialSlots(): Record<MatSlotKey, SlotTexState> {
   const out = {} as Record<MatSlotKey, SlotTexState>;
   for (const mk of ALL_MAT_SLOTS) {
-    const tex1to1 = for1to1 ? PRAJA_1TO1_TEXTURES[mk] : undefined;
     out[mk] = {
       img: null,
-      srcUrl: tex1to1 || PRESETS.praja.textures[mk],
+      srcUrl: PRESETS.alpine.textures[mk],
       scale: 1,
       offX: 0,
       offY: 0,
       bright: 100,
-      contrast: tex1to1 ? 102 : 105,
+      contrast: 105,
       tintColor: "#ffffff",
       tintAmt: 0,
       flipX: false,
@@ -178,17 +177,17 @@ function StudioWorkspace({
   });
 
   const [loadingRig, setLoadingRig] = useState(true);
-  const [gender, setGender] = useState<GenderKey>("praja1to1");
-  const [activePreset, setActivePreset] = useState<string>("praja");
+  const [gender, setGender] = useState<GenderKey>("male");
+  const [activePreset, setActivePreset] = useState<string>("alpine");
   const [leftTab, setLeftTab] = useState<"wardrobe" | "engine">("wardrobe");
-  const [cuts, setCuts] = useState<CutsState>({ ...PRESETS.praja.cuts });
+  const [cuts, setCuts] = useState<CutsState>({ ...PRESETS.alpine.cuts });
 
   const [activeMat, setActiveMat] = useState<MatSlotKey>("Top");
   const [composerLayer, setComposerLayer] = useState<"fabric" | "decal">("fabric");
-  const [slots, setSlots] = useState<Record<MatSlotKey, SlotTexState>>(() => createInitialSlots(true));
+  const [slots, setSlots] = useState<Record<MatSlotKey, SlotTexState>>(createInitialSlots);
   const [uploadQueue, setUploadQueue] = useState<FileUploadItem[]>([]);
 
-  const [ps2Res, setPs2Res] = useState<"64" | "128" | "256" | "512" | "1024">("1024");
+  const [ps2Res, setPs2Res] = useState<"64" | "128" | "256" | "512" | "1024">("512");
   const [quantize, setQuantize] = useState(false);
   const [nearest, setNearest] = useState(false);
   const [unlit, setUnlit] = useState(false);
@@ -201,7 +200,7 @@ function StudioWorkspace({
   const [stats, setStats] = useState<{
     totalTris: number;
     partBreakdown: { name: string; tris: number }[];
-  }>({ totalTris: 39539, partBreakdown: [] });
+  }>({ totalTris: 27752, partBreakdown: [] });
 
   const [exportBtnState, setExportBtnState] = useState<ButtonState>("idle");
   const [islandInspectOpen, setIslandInspectOpen] = useState(false);
@@ -262,16 +261,16 @@ function StudioWorkspace({
 
     (async () => {
       setLoadingRig(true);
-      // Preload 1:1 Praja Atlas + default preset images
-      const nextSlots = createInitialSlots(true);
+      // Preload default modular Male 1.82m (Alpine Shell) textures
+      const nextSlots = createInitialSlots();
       await Promise.all(
         ALL_MAT_SLOTS.map(async (mk) => {
           nextSlots[mk].img = await loadImgCached(nextSlots[mk].srcUrl);
           eng.renderSlotCanvas(mk, nextSlots[mk]);
         })
       );
-      await eng.loadGenderRig("praja1to1");
-      const st = eng.updateVisibility(PRESETS.praja.cuts);
+      await eng.loadGenderRig("male");
+      const st = eng.updateVisibility(PRESETS.alpine.cuts);
       setSlots(nextSlots);
       setStats(st);
       setLoadingRig(false);
@@ -354,7 +353,9 @@ function StudioWorkspace({
         })
       );
     } else if (crossingToModular) {
-      const p = PRESETS[activePreset || "praja"] || PRESETS.praja;
+      const p = PRESETS.alpine;
+      setActivePreset("alpine");
+      setCuts({ ...p.cuts });
       await Promise.all(
         ALL_MAT_SLOTS.map(async (mk) => {
           const im = await loadImgCached(p.textures[mk]);
@@ -377,21 +378,22 @@ function StudioWorkspace({
 
     await eng.loadGenderRig(nextGender);
     ALL_MAT_SLOTS.forEach((mk) => eng.renderSlotCanvas(mk, nextSlots[mk]));
-    const st = eng.updateVisibility(cuts);
+    const useCuts = crossingToModular ? PRESETS.alpine.cuts : cuts;
+    const st = eng.updateVisibility(useCuts);
     setSlots(nextSlots);
     setStats(st);
     setLoadingRig(false);
-    redrawUVStage(nextActiveMat, nextSlots, cuts);
+    redrawUVStage(nextActiveMat, nextSlots, useCuts);
 
     if (!silent) {
       showToast({
         title:
           nextGender === "praja1to1"
-            ? "1:1 Praja Sculpted Hero Active"
+            ? "Praja Signature (5K PS2 Preset)"
             : `Switched to ${nextGender === "female" ? "Female (1.71m)" : "Male (1.82m)"} Rig`,
         description:
           nextGender === "praja1to1"
-            ? "39.5k-tri turnaround sculpt · 22-bone rig · 4 dye/UV slots."
+            ? "5K-tri hy3d-model wrapped across 4 clean UV sections."
             : "All 25 modular Gorpcore cuttingans fitted to 48-bone armature.",
         status: "info",
       });
@@ -402,14 +404,26 @@ function StudioWorkspace({
     const p = PRESETS[presetKey];
     const eng = engineRef.current;
     if (!p || !eng) return;
-    if (gender === "praja1to1") {
-      setGender("male");
-      setLoadingRig(true);
-      await eng.loadGenderRig("male");
-      setLoadingRig(false);
+
+    const targetGender: GenderKey = p.customRig
+      ? p.customRig
+      : gender === "praja1to1"
+      ? "male"
+      : gender;
+
+    let nextActiveMat = activeMat;
+    if (targetGender === "praja1to1" && !PRAJA_1TO1_SLOTS.includes(activeMat)) {
+      nextActiveMat = "Top";
+      setActiveMat("Top");
     }
+
     setActivePreset(presetKey);
     setCuts({ ...p.cuts });
+    if (targetGender !== gender) {
+      setGender(targetGender);
+      setLoadingRig(true);
+      await eng.loadGenderRig(targetGender);
+    }
 
     const nextSlots = { ...slots };
     await Promise.all(
@@ -423,7 +437,7 @@ function StudioWorkspace({
           offX: 0,
           offY: 0,
           bright: 100,
-          contrast: 105,
+          contrast: targetGender === "praja1to1" ? 102 : 105,
           tintAmt: 0,
           tintColor: "#ffffff",
           flipX: false,
@@ -431,8 +445,11 @@ function StudioWorkspace({
         eng.renderSlotCanvas(mk, nextSlots[mk]);
       })
     );
+    const st = eng.updateVisibility(p.cuts);
     setSlots(nextSlots);
-    setStats(eng.updateVisibility(p.cuts));
+    setStats(st);
+    setLoadingRig(false);
+    redrawUVStage(nextActiveMat, nextSlots, p.cuts);
     showToast({
       title: `${p.name} Loaded`,
       description: p.subtitle,
@@ -723,7 +740,7 @@ function StudioWorkspace({
           </div>
         </div>
 
-        {/* Rig Mode Switcher (beUI Tabs): 1:1 Sculpted Hero + Modular Male & Female */}
+        {/* Gender Pill Switcher (beUI Tabs): Male & Female Modular Rigs */}
         <div className="hidden md:flex items-center gap-2">
           <Tabs
             value={gender}
@@ -732,10 +749,6 @@ function StudioWorkspace({
             sound
           >
             <TabsList className="h-9 bg-secondary/90 p-1">
-              <TabsTrigger value="praja1to1" className="gap-1.5 px-3 py-1 text-xs">
-                <span className="size-1.5 rounded-full bg-primary shadow-[0_0_6px_#d4ff33]" />
-                <span>1:1 Praja</span>
-              </TabsTrigger>
               <TabsTrigger value="male" className="px-3 py-1 text-xs">
                 Male · 1.82m
               </TabsTrigger>
@@ -838,7 +851,7 @@ function StudioWorkspace({
                     <div className="flex items-center gap-1.5">
                       <span className="size-2 rounded-full bg-primary shadow-[0_0_8px_#d4ff33]" />
                       <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-primary">
-                        1:1 Sculpted Turnaround
+                        Praja 5K PS2 Preset
                       </span>
                     </div>
                     <span className="font-mono text-[10px] text-muted-foreground">
@@ -846,7 +859,7 @@ function StudioWorkspace({
                     </span>
                   </div>
                   <p className="text-[11px] leading-relaxed text-foreground/80">
-                    Exact 1:1 multi-view sculpt segmented into 4 live UV slots with 22-bone walk &amp; stance rig.
+                    Custom hy3d-model wrapped per section across 4 clean pattern UV slots with 22-bone rig.
                   </p>
                   <div className="grid grid-cols-2 gap-1.5">
                     {(

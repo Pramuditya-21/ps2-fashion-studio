@@ -28,14 +28,14 @@ export class ViewportEngine {
   canvasesByKey: Record<MatSlotKey, HTMLCanvasElement>;
   texturesByKey: Partial<Record<MatSlotKey, THREE.CanvasTexture>> = {};
 
-  currentGender: GenderKey = "praja1to1";
+  currentGender: GenderKey = "male";
   poseMode: PoseMode = "stance";
-  shoulderStyle: ShoulderStyleKey = "Drop";
+  shoulderStyle: ShoulderStyleKey = "Squared";
   unlit = false;
   wireframe = false;
   nearest = false;
   quantize = false;
-  ps2Res = 1024;
+  ps2Res = 512;
   chromaGreen = false;
 
   private animId = 0;

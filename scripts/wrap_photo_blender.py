@@ -459,9 +459,11 @@ def bake_direct_photo_wrap(part_obj, part_key, bvh, views, aligns, out_png_path,
                 # Side views have arms hanging down, NOT A-pose hands! Never project side views onto hands (|x| > 0.35)!
                 w = np.where(np.abs(P_s[:, 0]) > 0.30, 0.0, w)
 
-            # Side views have arms hanging down, NOT A-pose sleeves! Never project side views onto extended A-pose sleeves!
+            # Side views have arms hanging down, NOT A-pose sleeves! Reject sleeves (|x|>0.24) AND any hanging-hand skin pixels on jacket hem!
             if part_key == "top":
-                w = np.where(np.abs(P_s[:, 0]) > 0.24, 0.0, w)
+                R_s, G_s, B_s = rgb_s[:, 0], rgb_s[:, 1], rgb_s[:, 2]
+                is_skin_or_olive = ((R_s > 0.30) & ((R_s - B_s) > 0.06)) | ((G_s > 0.24) & ((G_s - B_s) > 0.04))
+                w = np.where((np.abs(P_s[:, 0]) > 0.23) | is_skin_or_olive, 0.0, w)
 
         # Slightly reduce weight on 2px outer silhouette fringe so crisp interior pixels dominate
         w = np.where(core_s, w, w * 0.25)
