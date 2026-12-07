@@ -33,14 +33,27 @@ import rig_praja_1to1 as rig_mod
 import reunwrap_praja_1to1 as uv_mod
 import wrap_photo_blender as wrap_mod
 
-IN_USER_GLB = "/Users/UIGO/Downloads/hy3d-model (2).glb"
-IN_USER_PNG = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/.user_uploaded/media_1796637872903_395370dd.png"
+# Support processing either hy3d-model (2).glb (5K PS2) OR hy3d-model (1).glb (40K HD) via env var!
+MODEL_TAG = os.environ.get("PRAJA_MODEL_TAG", "hy3d2")
+if MODEL_TAG == "hy3d1":
+    IN_USER_GLB = "/Users/UIGO/Downloads/hy3d-model (1).glb"
+    OUT_RIGGED_GLB = "/tmp/ps2-studio-v2/public/assets/praja_hy3d1_rigged.glb"
+    TEX_PREFIX = "praja_hy3d1"
+    OUT_BLEND = "/Users/UIGO/Documents/Antigravity Stuff/Explore/praja_multiview_3d_pack/praja_hy3d1_wrapped.blend"
+    OUT_UV_SHEET = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/praja_hy3d1_uvs_verify.png"
+    OUT_3D_VERIFY = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/praja_hy3d1_3d_verify.png"
+    IS_HIGHPOLY = True
+else:
+    IN_USER_GLB = "/Users/UIGO/Downloads/hy3d-model (2).glb"
+    OUT_RIGGED_GLB = "/tmp/ps2-studio-v2/public/assets/praja_1to1_rigged.glb"
+    TEX_PREFIX = "praja_1to1"
+    OUT_BLEND = "/Users/UIGO/Documents/Antigravity Stuff/Explore/praja_multiview_3d_pack/praja_hy3d2_wrapped.blend"
+    OUT_UV_SHEET = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/praja_hy3d2_uvs_verify.png"
+    OUT_3D_VERIFY = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/praja_hy3d2_3d_verify.png"
+    IS_HIGHPOLY = False
 
-OUT_RIGGED_GLB = "/tmp/ps2-studio-v2/public/assets/praja_1to1_rigged.glb"
+IN_USER_PNG = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/.user_uploaded/media_1796637872903_395370dd.png"
 OUT_TEX_DIR = "/tmp/ps2-studio-v2/public/assets/textures"
-OUT_BLEND = "/Users/UIGO/Documents/Antigravity Stuff/Explore/praja_multiview_3d_pack/praja_hy3d2_wrapped.blend"
-OUT_UV_SHEET = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/praja_hy3d2_uvs_verify.png"
-OUT_3D_VERIFY = "/Users/UIGO/.gemini/antigravity/brain/a34cc2de-76ec-438a-84e7-5854aae5bf8d/praja_hy3d2_3d_verify.png"
 
 VIEW_PATHS = {
     "front": IN_USER_PNG,
@@ -158,7 +171,7 @@ def segment_hy3d2_faces(mesh, front_view, front_align):
         # 2. Hands (beyond sleeve cuffs |x| > 0.485, or skin-colored cuff transition |x| > 0.445)
         elif abs(fx) >= 0.490 and fz < 1.00:
             labels[i] = 0
-        elif abs(fx) >= 0.450 and fz < 1.03 and is_skin:
+        elif abs(fx) >= 0.435 and fz < 1.03 and is_skin:
             labels[i] = 0
         # 3. Shoes (NB 990v5 sneakers at bottom)
         elif fz < 0.105:
@@ -299,12 +312,12 @@ def unwrap_clean_section(obj, part_kind):
                 labels[f.index] = 0
             else:
                 labels[f.index] = 1
-        labels = uv_mod.smooth_panel_labels(bm, labels, min_island_faces=18, smooth_iters=4)
+        labels = uv_mod.smooth_panel_labels(bm, labels, min_island_faces=180 if IS_HIGHPOLY else 18, smooth_iters=6 if IS_HIGHPOLY else 5)
         uv_mod.mark_seams_from_panel_labels(bm, labels)
 
         # Unbroken underarm sleeve seam via multi-source Dijkstra!
         for sl_label in (2, 3):
-            sl_verts, armhole_verts, cuff_verts = set(), set(), set()
+            sl_verts, armhole_verts, cuff_verts, interior_verts = set(), set(), set(), set()
             for f in bm.faces:
                 if labels[f.index] != sl_label:
                     continue
@@ -315,13 +328,16 @@ def unwrap_clean_section(obj, part_kind):
                         armhole_verts.update(e.verts)
                     elif e.is_boundary:
                         cuff_verts.update(e.verts)
-            outer_cuff = {v for v in cuff_verts if abs(v.co.x) > 0.39}
-            if not outer_cuff and sl_verts:
-                mx = max(abs(v.co.x) for v in sl_verts)
-                outer_cuff = {v for v in sl_verts if abs(v.co.x) >= mx - 0.04}
-            if armhole_verts and outer_cuff:
-                starts = sorted(armhole_verts, key=lambda v: v.co.z + abs(v.co.y - 0.03) * 0.4)[:5]
-                ends = sorted(outer_cuff, key=lambda v: v.co.z - abs(v.co.x) * 0.3 + abs(v.co.y - 0.04) * 0.4)[:5]
+                    elif all(labels[lf.index] == sl_label for lf in e.link_faces):
+                        interior_verts.update(e.verts)
+            armhole_conn = armhole_verts & interior_verts
+            outer_cuff = {v for v in (cuff_verts & interior_verts) if abs(v.co.x) > 0.36}
+            if not outer_cuff and interior_verts:
+                mx = max(abs(v.co.x) for v in interior_verts)
+                outer_cuff = {v for v in interior_verts if abs(v.co.x) >= mx - 0.05}
+            if armhole_conn and outer_cuff:
+                starts = sorted(armhole_conn, key=lambda v: v.co.z + abs(v.co.y - 0.03) * 0.4)[:20]
+                ends = sorted(outer_cuff, key=lambda v: v.co.z - abs(v.co.x) * 0.3 + abs(v.co.y - 0.04) * 0.4)[:20]
 
                 def ucost(e):
                     mid = 0.5 * (e.verts[0].co + e.verts[1].co)
@@ -335,7 +351,7 @@ def unwrap_clean_section(obj, part_kind):
     elif part_kind == "bottom":
         for f in bm.faces:
             labels[f.index] = 0 if f.calc_center_median().y <= 0.008 else 1
-        labels = uv_mod.smooth_panel_labels(bm, labels, min_island_faces=25, smooth_iters=4)
+        labels = uv_mod.smooth_panel_labels(bm, labels, min_island_faces=200 if IS_HIGHPOLY else 25, smooth_iters=6 if IS_HIGHPOLY else 5)
         uv_mod.mark_seams_from_panel_labels(bm, labels)
 
     elif part_kind == "shoes":
@@ -344,7 +360,7 @@ def unwrap_clean_section(obj, part_kind):
             is_L = c.x >= 0.0
             is_sole = (c.z < 0.025) or (c.z < 0.042 and f.normal.z < -0.45)
             labels[f.index] = (3 if is_L else 2) if is_sole else (1 if is_L else 0)
-        labels = uv_mod.smooth_panel_labels(bm, labels, min_island_faces=10, smooth_iters=3)
+        labels = uv_mod.smooth_panel_labels(bm, labels, min_island_faces=90 if IS_HIGHPOLY else 10, smooth_iters=5 if IS_HIGHPOLY else 4)
         uv_mod.mark_seams_from_panel_labels(bm, labels)
 
         def heel_seam(e):
@@ -370,7 +386,7 @@ def unwrap_clean_section(obj, part_kind):
                 labels[f.index] = 1 if f.normal.y <= 0.0 else 2
             else:
                 labels[f.index] = 3 if f.normal.y <= 0.0 else 4
-        labels = uv_mod.smooth_panel_labels(bm, labels, min_island_faces=8, smooth_iters=3)
+        labels = uv_mod.smooth_panel_labels(bm, labels, min_island_faces=120 if IS_HIGHPOLY else 8, smooth_iters=6 if IS_HIGHPOLY else 4)
         uv_mod.mark_seams_from_panel_labels(bm, labels)
 
         # Back-of-head vertical slit via Dijkstra from nape to crown so low-poly Face UV opens 100% straight upright!
@@ -448,9 +464,9 @@ def unwrap_clean_section(obj, part_kind):
             uv_mod.place_island_in_box(isl, uv_layer, *boxes[lb], preserve_aspect=True)
             placed.add(lb)
         else:
-            gx = 0.005 + (tiny_i % 4) * 0.006
-            gy = 0.005 + (tiny_i // 4) * 0.006
-            uv_mod.place_island_in_box(isl, uv_layer, gx, gy, gx + 0.004, gy + 0.004)
+            gx = 0.015 + (tiny_i % 4) * 0.028
+            gy = 0.305 + (tiny_i // 4) * 0.028
+            uv_mod.place_island_in_box(isl, uv_layer, gx, gy, gx + 0.022, gy + 0.022)
             tiny_i += 1
 
     bm.to_mesh(mesh)
@@ -465,14 +481,14 @@ def fit_section_front_alignment(part_obj, part_key, global_front_align, front_vi
     """
     al = dict(global_front_align)
     if part_key == "skin":
-        # Lock Head (z > 1.50) dead-center onto Praja's exact face center cx=519.0 & head vertical span!
-        al["cx_img"] = 519.0
+        # Lock Head (z > 1.50) onto Praja's exact face center while keeping ±0.559m fingertips inside photo mask!
+        al["cx_img"] = 518.0
         al["u_mid_3d"] = 0.0
         # Measure exact head crown & chin in 3D vs photo (y_chin=832, y_crown=952 -> h=120px)
         al["y0_img"] = 72.0
         al["sz"] = 880.0 / 1.780
-        al["sx"] = al["sz"] * 0.94  # matches head width 0.215m -> 100px cleanly!
-        print(f"[AlignSec:skin ] Exact Head-locked front projection: cx=519.0, sx={al['sx']:.1f}, sz={al['sz']:.1f}")
+        al["sx"] = 459.0  # matches head width cleanly & keeps ±0.559m fingertips strictly inside [261, 775]px!
+        print(f"[AlignSec:skin ] Exact Head-locked front projection: cx=518.0, sx={al['sx']:.1f}, sz={al['sz']:.1f}")
     elif part_key == "top":
         # Sleeves in hy3d-model (2).glb span slightly wider (±0.559 vs ±0.523), so match sx gently to sleeves!
         al["cx_img"] = 516.5
@@ -604,10 +620,10 @@ def main():
     W = rig_mod.compute_smooth_weights(src_obj.data, bone_names)
 
     slot_specs = [
-        (0, "Praja_HeadHands", "Mat_Skin",   "skin",   os.path.join(OUT_TEX_DIR, "praja_1to1_skin.png")),
-        (1, "Praja_Top",       "Mat_Top",    "top",    os.path.join(OUT_TEX_DIR, "praja_1to1_top.png")),
-        (2, "Praja_Bottom",    "Mat_Bottom", "bottom", os.path.join(OUT_TEX_DIR, "praja_1to1_bottom.png")),
-        (3, "Praja_Shoes",     "Mat_Shoes",  "shoes",  os.path.join(OUT_TEX_DIR, "praja_1to1_shoes.png")),
+        (0, "Praja_HeadHands", "Mat_Skin",   "skin",   os.path.join(OUT_TEX_DIR, f"{TEX_PREFIX}_skin.png")),
+        (1, "Praja_Top",       "Mat_Top",    "top",    os.path.join(OUT_TEX_DIR, f"{TEX_PREFIX}_top.png")),
+        (2, "Praja_Bottom",    "Mat_Bottom", "bottom", os.path.join(OUT_TEX_DIR, f"{TEX_PREFIX}_bottom.png")),
+        (3, "Praja_Shoes",     "Mat_Shoes",  "shoes",  os.path.join(OUT_TEX_DIR, f"{TEX_PREFIX}_shoes.png")),
     ]
 
     src_mesh = src_obj.data

@@ -3,6 +3,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import {
+  isCustomPrajaRig,
   resolveTopMeshName,
   type CutsState,
   type GenderKey,
@@ -142,13 +143,15 @@ export class ViewportEngine {
 
   async loadGenderRig(gender: GenderKey): Promise<void> {
     this.currentGender = gender;
-    // Balanced studio photo-wrap lighting for 1:1 Praja so jet-black & face colors stay 1:1 crisp!
-    const is1to1 = gender === "praja1to1";
+    // Balanced studio photo-wrap lighting for custom Praja sculpts so jet-black & face stay 1:1 crisp!
+    const is1to1 = isCustomPrajaRig(gender);
     this.hemiLight.intensity = is1to1 ? 0.82 : 1.35;
     this.keyLight.intensity = is1to1 ? 0.72 : 1.25;
     this.fillLight.intensity = is1to1 ? 0.24 : 0.35;
     const url =
-      gender === "praja1to1"
+      gender === "praja40k"
+        ? "/assets/praja_hy3d1_rigged.glb"
+        : gender === "praja1to1"
         ? "/assets/praja_1to1_rigged.glb"
         : gender === "female"
         ? "/assets/gorpcore_wardrobe_female.glb"
@@ -216,7 +219,7 @@ export class ViewportEngine {
 
   updateVisibility(cuts: CutsState): { totalTris: number; partBreakdown: { name: string; tris: number }[] } {
     this.shoulderStyle = cuts.shoulder;
-    const isPraja1to1 = this.currentGender === "praja1to1";
+    const isPraja1to1 = isCustomPrajaRig(this.currentGender);
     const activeSet = new Set<string>(
       isPraja1to1
         ? ["Praja_HeadHands", "Praja_Top", "Praja_Bottom", "Praja_Shoes"]
@@ -352,7 +355,7 @@ export class ViewportEngine {
     const slotMeshes = Object.values(this.meshesByName).filter((m) => m.userData.slotMat === targetName);
     const useVC = slotMeshes.length > 0 && slotMeshes.every((m) => Boolean(m.geometry?.attributes?.color));
 
-    const is1to1 = this.currentGender === "praja1to1";
+    const is1to1 = isCustomPrajaRig(this.currentGender);
     const wantSide = is1to1 ? THREE.DoubleSide : THREE.FrontSide;
     const wantEmissive = is1to1 ? 0.36 : 0.0;
     let mat = this.matsByKey[matKey];
@@ -405,7 +408,7 @@ export class ViewportEngine {
   }
 
   getActiveMeshForMat(matKey: MatSlotKey, cuts: CutsState): THREE.Mesh | null {
-    if (this.currentGender === "praja1to1") {
+    if (isCustomPrajaRig(this.currentGender)) {
       if (matKey === "Skin") return this.meshesByName["Praja_HeadHands"] || null;
       if (matKey === "Top") return this.meshesByName["Praja_Top"] || null;
       if (matKey === "Bottom") return this.meshesByName["Praja_Bottom"] || null;
@@ -466,7 +469,7 @@ export class ViewportEngine {
       return;
     }
 
-    const is1to1 = this.currentGender === "praja1to1";
+    const is1to1 = isCustomPrajaRig(this.currentGender);
 
     if (this.poseMode === "stance" || this.poseMode === "spin") {
       if (is1to1) {

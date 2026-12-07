@@ -1,9 +1,18 @@
-export type GenderKey = "praja1to1" | "male" | "female";
+export type GenderKey = "male" | "female" | "praja1to1" | "praja40k";
+export function isCustomPrajaRig(g: GenderKey): boolean {
+  return g === "praja1to1" || g === "praja40k";
+}
 export const PRAJA_1TO1_TEXTURES: Partial<Record<MatSlotKey, string>> = {
   Top: "/assets/textures/praja_1to1_top.png",
   Bottom: "/assets/textures/praja_1to1_bottom.png",
   Shoes: "/assets/textures/praja_1to1_shoes.png",
   Skin: "/assets/textures/praja_1to1_skin.png",
+};
+export const PRAJA_40K_TEXTURES: Partial<Record<MatSlotKey, string>> = {
+  Top: "/assets/textures/praja_hy3d1_top.png",
+  Bottom: "/assets/textures/praja_hy3d1_bottom.png",
+  Shoes: "/assets/textures/praja_hy3d1_shoes.png",
+  Skin: "/assets/textures/praja_hy3d1_skin.png",
 };
 export type MatSlotKey = "Top" | "Bottom" | "Shoes" | "Headwear" | "Shades" | "Bag" | "Skin";
 export type CutCategoryKey = "top" | "bottom" | "shoes" | "headwear" | "shades" | "bag";
@@ -220,7 +229,7 @@ export const PRESETS: Record<
     },
   },
   praja: {
-    name: "Praja Signature",
+    name: "Praja Signature · 5K",
     subtitle: "5K PS2 Custom Model · 4-Section UV Wrap",
     customRig: "praja1to1",
     cuts: {
@@ -240,6 +249,29 @@ export const PRESETS: Record<
       Shades: "/assets/textures/shades_black_oval.png",
       Bag: "/assets/textures/bag_cordura_black.png",
       Skin: "/assets/textures/praja_1to1_skin.png",
+    },
+  },
+  praja40k: {
+    name: "Praja HD · 40K",
+    subtitle: "40K Smooth Sculpt (hy3d-1) · 4-Section UV",
+    customRig: "praja40k",
+    cuts: {
+      top: "Top_Hardshell",
+      shoulder: "Drop",
+      bottom: "Bottom_HikingCargo",
+      shoes: "Shoes_NB990",
+      headwear: "Acc_MessyHair",
+      shades: "none",
+      bag: "none",
+    },
+    textures: {
+      Top: "/assets/textures/praja_hy3d1_top.png",
+      Bottom: "/assets/textures/praja_hy3d1_bottom.png",
+      Shoes: "/assets/textures/praja_hy3d1_shoes.png",
+      Headwear: "/assets/textures/headwear_black_curtain.png",
+      Shades: "/assets/textures/shades_black_oval.png",
+      Bag: "/assets/textures/bag_cordura_black.png",
+      Skin: "/assets/textures/praja_hy3d1_skin.png",
     },
   },
   hiker: {

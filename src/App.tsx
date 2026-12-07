@@ -48,8 +48,10 @@ import {
 import {
   CUT_CATEGORIES,
   DYE_SWATCHES,
+  isCustomPrajaRig,
   MAT_UV_STROKE,
   PRAJA_1TO1_TEXTURES,
+  PRAJA_40K_TEXTURES,
   PRESETS,
   SHOULDER_STYLES,
   STARTER_SWATCHES,
@@ -323,19 +325,21 @@ function StudioWorkspace({
     setLoadingRig(true);
     const eng = engineRef.current;
 
-    // Auto-sync UV atlas when crossing between 1:1 Sculpted Praja and Modular 25-Mesh Wardrobe!
+    // Auto-sync UV textures when switching between Modular 25-Mesh Wardrobe and Custom Praja 5K/40K rigs!
     const nextSlots = { ...slots };
-    const crossingTo1to1 = nextGender === "praja1to1" && prevGender !== "praja1to1";
-    const crossingToModular = nextGender !== "praja1to1" && prevGender === "praja1to1";
+    const nextIsCustom = isCustomPrajaRig(nextGender);
+    const prevIsCustom = isCustomPrajaRig(prevGender);
     let nextActiveMat = activeMat;
-    if (crossingTo1to1) {
+    if (nextIsCustom) {
       if (!PRAJA_1TO1_SLOTS.includes(activeMat)) {
         nextActiveMat = "Top";
         setActiveMat("Top");
       }
+      setActivePreset(nextGender === "praja40k" ? "praja40k" : "praja");
+      const texMap = nextGender === "praja40k" ? PRAJA_40K_TEXTURES : PRAJA_1TO1_TEXTURES;
       await Promise.all(
         PRAJA_1TO1_SLOTS.map(async (mk) => {
-          const url = PRAJA_1TO1_TEXTURES[mk]!;
+          const url = texMap[mk]!;
           const im = await loadImgCached(url);
           nextSlots[mk] = {
             ...nextSlots[mk],
@@ -352,7 +356,7 @@ function StudioWorkspace({
           };
         })
       );
-    } else if (crossingToModular) {
+    } else if (prevIsCustom) {
       const p = PRESETS.alpine;
       setActivePreset("alpine");
       setCuts({ ...p.cuts });
@@ -378,7 +382,7 @@ function StudioWorkspace({
 
     await eng.loadGenderRig(nextGender);
     ALL_MAT_SLOTS.forEach((mk) => eng.renderSlotCanvas(mk, nextSlots[mk]));
-    const useCuts = crossingToModular ? PRESETS.alpine.cuts : cuts;
+    const useCuts = !nextIsCustom && prevIsCustom ? PRESETS.alpine.cuts : cuts;
     const st = eng.updateVisibility(useCuts);
     setSlots(nextSlots);
     setStats(st);
@@ -388,12 +392,16 @@ function StudioWorkspace({
     if (!silent) {
       showToast({
         title:
-          nextGender === "praja1to1"
-            ? "Praja Signature (5K PS2 Preset)"
+          nextGender === "praja40k"
+            ? "Praja HD · 40K Model Active"
+            : nextGender === "praja1to1"
+            ? "Praja Signature · 5K PS2 Active"
             : `Switched to ${nextGender === "female" ? "Female (1.71m)" : "Male (1.82m)"} Rig`,
         description:
-          nextGender === "praja1to1"
-            ? "5K-tri hy3d-model wrapped across 4 clean UV sections."
+          nextGender === "praja40k"
+            ? "40K smooth hy3d-model (1) wrapped across 4 clean UV sections."
+            : nextGender === "praja1to1"
+            ? "5K PS2 hy3d-model (2) wrapped across 4 clean UV sections."
             : "All 25 modular Gorpcore cuttingans fitted to 48-bone armature.",
         status: "info",
       });
@@ -407,12 +415,12 @@ function StudioWorkspace({
 
     const targetGender: GenderKey = p.customRig
       ? p.customRig
-      : gender === "praja1to1"
+      : isCustomPrajaRig(gender)
       ? "male"
       : gender;
 
     let nextActiveMat = activeMat;
-    if (targetGender === "praja1to1" && !PRAJA_1TO1_SLOTS.includes(activeMat)) {
+    if (isCustomPrajaRig(targetGender) && !PRAJA_1TO1_SLOTS.includes(activeMat)) {
       nextActiveMat = "Top";
       setActiveMat("Top");
     }
@@ -437,7 +445,7 @@ function StudioWorkspace({
           offX: 0,
           offY: 0,
           bright: 100,
-          contrast: targetGender === "praja1to1" ? 102 : 105,
+          contrast: isCustomPrajaRig(targetGender) ? 102 : 105,
           tintAmt: 0,
           tintColor: "#ffffff",
           flipX: false,
@@ -461,7 +469,7 @@ function StudioWorkspace({
     const nextCuts = { ...cuts, [catKey]: val };
     setCuts(nextCuts);
     setActivePreset("");
-    if (gender === "praja1to1" && engineRef.current) {
+    if (isCustomPrajaRig(gender) && engineRef.current) {
       await handleGenderChange("male", true);
     }
     if (engineRef.current) {
@@ -475,7 +483,7 @@ function StudioWorkspace({
   const handleRandomize = async () => {
     const eng = engineRef.current;
     if (!eng) return;
-    if (gender === "praja1to1") {
+    if (isCustomPrajaRig(gender)) {
       // Randomize garment dye tints across Jacket, Cargo, and Sneakers on 1:1 Praja!
       const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
       const nextSlots = { ...slots };
@@ -659,20 +667,18 @@ function StudioWorkspace({
     setExportBtnState("loading");
     try {
       await new Promise((r) => setTimeout(r, 320));
-      const fname =
-        gender === "praja1to1"
-          ? `praja_1to1_sculpted_rigged_${ps2Res}px.glb`
-          : `ps2_${gender}_${cuts.top.replace("Top_", "").toLowerCase()}_${cuts.bottom
-              .replace("Bottom_", "")
-              .toLowerCase()}.glb`;
+      const fname = isCustomPrajaRig(gender)
+        ? `praja_${gender === "praja40k" ? "40k_hd" : "5k_ps2"}_rigged_${ps2Res}px.glb`
+        : `ps2_${gender}_${cuts.top.replace("Top_", "").toLowerCase()}_${cuts.bottom
+            .replace("Bottom_", "")
+            .toLowerCase()}.glb`;
       const { sizeKB } = await eng.exportRiggedGLB(fname);
       setExportBtnState("success");
       showToast({
         title: `Rigged .GLB Exported (${sizeKB} KB)`,
-        description:
-          gender === "praja1to1"
-            ? `${fname} · 1:1 Sculpted 22-bone Three.js/Blender ready`
-            : `${fname} · 48-bone Mixamo/Three.js ready`,
+        description: isCustomPrajaRig(gender)
+          ? `${fname} · Custom Praja 22-bone Three.js/Blender ready`
+          : `${fname} · 48-bone Mixamo/Three.js ready`,
         status: "success",
       });
       setTimeout(() => setExportBtnState("idle"), 2000);
@@ -740,7 +746,7 @@ function StudioWorkspace({
           </div>
         </div>
 
-        {/* Gender Pill Switcher (beUI Tabs): Male & Female Modular Rigs */}
+        {/* Model Switcher (beUI Tabs): Male Modular (default) · Female Modular · Praja HD 40K */}
         <div className="hidden md:flex items-center gap-2">
           <Tabs
             value={gender}
@@ -754,6 +760,10 @@ function StudioWorkspace({
               </TabsTrigger>
               <TabsTrigger value="female" className="px-3 py-1 text-xs">
                 Female · 1.71m
+              </TabsTrigger>
+              <TabsTrigger value="praja40k" className="gap-1.5 px-3 py-1 text-xs">
+                <span className="size-1.5 rounded-full bg-primary shadow-[0_0_6px_#d4ff33]" />
+                <span>Praja HD · 40K</span>
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -845,13 +855,13 @@ function StudioWorkspace({
 
             {/* TAB 1: WARDROBE & PRESETS */}
             <TabsContent value="wardrobe" className="mt-3 flex flex-col gap-3">
-              {gender === "praja1to1" && (
+              {isCustomPrajaRig(gender) && (
                 <div className="flex flex-col gap-2.5 rounded-xl border border-primary/40 bg-primary/8 p-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                       <span className="size-2 rounded-full bg-primary shadow-[0_0_8px_#d4ff33]" />
                       <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-primary">
-                        Praja 5K PS2 Preset
+                        {gender === "praja40k" ? "Praja HD · 40K Model" : "Praja 5K PS2 Preset"}
                       </span>
                     </div>
                     <span className="font-mono text-[10px] text-muted-foreground">
@@ -859,8 +869,34 @@ function StudioWorkspace({
                     </span>
                   </div>
                   <p className="text-[11px] leading-relaxed text-foreground/80">
-                    Custom hy3d-model wrapped per section across 4 clean pattern UV slots with 22-bone rig.
+                    {gender === "praja40k"
+                      ? "Smooth 40K hy3d-model (1) wrapped per section across 4 clean UV slots."
+                      : "Low-poly 5K hy3d-model (2) wrapped per section across 4 clean UV slots."}
                   </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleGenderChange("praja1to1")}
+                      className={`press rounded-md border px-2 py-1 font-mono text-[10.5px] font-semibold transition-colors ${
+                        gender === "praja1to1"
+                          ? "border-primary bg-primary/20 text-primary"
+                          : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      5K PS2 (hy3d-2)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleGenderChange("praja40k")}
+                      className={`press rounded-md border px-2 py-1 font-mono text-[10.5px] font-semibold transition-colors ${
+                        gender === "praja40k"
+                          ? "border-primary bg-primary/20 text-primary"
+                          : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      40K HD (hy3d-1)
+                    </button>
+                  </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
@@ -1132,7 +1168,7 @@ function StudioWorkspace({
                   >
                     <span className="size-2 shrink-0 rounded-full bg-primary shadow-[0_0_8px_#d4ff33]" />
                     <span className="uppercase text-zinc-300">
-                      {gender === "praja1to1" ? "1:1 PRAJA" : gender}
+                      {gender === "praja40k" ? "PRAJA 40K" : gender === "praja1to1" ? "PRAJA 5K" : gender}
                     </span>
                     <span className="text-zinc-600">·</span>
                     <span className="font-semibold text-primary">{stats.totalTris.toLocaleString()} TRIS</span>
@@ -1222,8 +1258,10 @@ function StudioWorkspace({
             <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-zinc-950/80 backdrop-blur-sm">
               <div className="size-7 animate-spin rounded-full border-2 border-zinc-700 border-t-primary" />
               <span className="font-mono text-xs text-zinc-300">
-                {gender === "praja1to1"
-                  ? "Loading 1:1 Sculpted Praja Rig…"
+                {gender === "praja40k"
+                  ? "Loading Praja 40K HD Sculpt…"
+                  : gender === "praja1to1"
+                  ? "Loading Praja 5K PS2 Preset…"
                   : "Loading 48-bone PS2 Wardrobe…"}
               </span>
             </div>
@@ -1256,14 +1294,15 @@ function StudioWorkspace({
               sound
             >
               <TabsList className="flex w-full bg-background/80 p-0.5">
-                {(gender === "praja1to1" ? PRAJA_1TO1_SLOTS : ALL_MAT_SLOTS).map((mk) => {
+                {(isCustomPrajaRig(gender) ? PRAJA_1TO1_SLOTS : ALL_MAT_SLOTS).map((mk) => {
+                  const isCustom = isCustomPrajaRig(gender);
                   const shortLabel =
                     mk === "Bottom"
-                      ? gender === "praja1to1" ? "Cargo" : "Btm"
+                      ? isCustom ? "Cargo" : "Btm"
                       : mk === "Shoes"
-                      ? gender === "praja1to1" ? "NB 990" : "Shoe"
+                      ? isCustom ? "NB 990" : "Shoe"
                       : mk === "Top"
-                      ? gender === "praja1to1" ? "Jacket" : "Top"
+                      ? isCustom ? "Jacket" : "Top"
                       : mk === "Headwear"
                       ? "Head"
                       : mk === "Shades"
