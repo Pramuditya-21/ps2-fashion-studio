@@ -32,6 +32,7 @@ TARGETS = [
         "blend": "/Users/UIGO/Documents/Antigravity Stuff/Explore/praja_multiview_3d_pack/praja_hy3d1_atlas.blend",
         "clay_prefix": "praja_clay_40k",
         "iron_prefix": "praja_iron_40k",
+        "blackmetal_prefix": "praja_blackmetal_40k",
         "render_verify": True,
     },
     {
@@ -39,6 +40,7 @@ TARGETS = [
         "blend": "/Users/UIGO/Documents/Antigravity Stuff/Explore/praja_multiview_3d_pack/praja_hy3d2_atlas.blend",
         "clay_prefix": "praja_clay_5k",
         "iron_prefix": "praja_iron_5k",
+        "blackmetal_prefix": "praja_blackmetal_5k",
         "render_verify": False,
     },
 ]
@@ -299,6 +301,103 @@ def build_iron_bake_material():
     return mat
 
 
+def build_blackmetal_bake_material():
+    """
+    Black Metal / Anodized Obsidian Titanium ("Metal Item") emission baker:
+      - Pitch-black anodized obsidian crevices from true 3D Ambient Occlusion
+      - Sleek dark anthracite-gunmetal metallic body with fine directional brushed titanium grain
+      - Sharp smoked-pewter edge wear catching every convex jacket fold, collar lip & cargo crease
+      - Designed for Three.js `metalness=0.94, roughness=0.22, envMapIntensity=2.05` (liquid obsidian steel!)
+    """
+    mat = bpy.data.materials.new("Bake_BlackMetal")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.inputs["Strength"].default_value = 1.0
+    nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    geom = nt.nodes.new("ShaderNodeNewGeometry")
+
+    # 1. Deep obsidian 3D Ambient Occlusion -> pitch-black recesses, sleek dark-gunmetal flats!
+    ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 12
+    ao.only_local = False
+    ao.inputs["Distance"].default_value = 0.16
+
+    ao_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ao_ramp.color_ramp.elements[0].position = 0.22
+    ao_ramp.color_ramp.elements[0].color = (0.008, 0.009, 0.012, 1.0)  # abyssal black metal cavity
+    e_mid = ao_ramp.color_ramp.elements.new(0.60)
+    e_mid.color = (0.042, 0.046, 0.055, 1.0)                            # dark anodized obsidian steel
+    ao_ramp.color_ramp.elements[2].position = 0.94
+    ao_ramp.color_ramp.elements[2].color = (0.095, 0.104, 0.120, 1.0)   # dark smoked gunmetal highlight (linear!)
+    nt.links.new(ao.outputs["AO"], ao_ramp.inputs["Fac"])
+
+    # 2. Ultra-fine directional anodized titanium micro-brushing
+    mp_brush = nt.nodes.new("ShaderNodeMapping")
+    mp_brush.inputs["Scale"].default_value = (12.0, 12.0, 140.0)
+    nt.links.new(tc.outputs["Object"], mp_brush.inputs["Vector"])
+
+    n_brush = nt.nodes.new("ShaderNodeTexNoise")
+    n_brush.inputs["Scale"].default_value = 2.8
+    n_brush.inputs["Detail"].default_value = 10.0
+    n_brush.inputs["Roughness"].default_value = 0.65
+    nt.links.new(mp_brush.outputs["Vector"], n_brush.inputs["Vector"])
+
+    n_patina = nt.nodes.new("ShaderNodeTexNoise")
+    n_patina.inputs["Scale"].default_value = 20.0
+    n_patina.inputs["Detail"].default_value = 5.0
+    n_patina.inputs["Roughness"].default_value = 0.55
+    nt.links.new(tc.outputs["Object"], n_patina.inputs["Vector"])
+
+    mix_grain = nt.nodes.new("ShaderNodeMix")
+    mix_grain.data_type = "FLOAT"
+    mix_grain.inputs["Factor"].default_value = 0.35
+    nt.links.new(n_brush.outputs["Fac"], mix_grain.inputs["A"])
+    nt.links.new(n_patina.outputs["Fac"], mix_grain.inputs["B"])
+
+    grain_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    grain_ramp.color_ramp.elements[0].position = 0.25
+    grain_ramp.color_ramp.elements[0].color = (0.72, 0.74, 0.78, 1.0)
+    grain_ramp.color_ramp.elements[1].position = 0.78
+    grain_ramp.color_ramp.elements[1].color = (1.25, 1.28, 1.34, 1.0)
+    nt.links.new(mix_grain.outputs["Result"], grain_ramp.inputs["Fac"])
+
+    mul_grain = nt.nodes.new("ShaderNodeMix")
+    mul_grain.data_type = "RGBA"
+    mul_grain.blend_type = "MULTIPLY"
+    mul_grain.inputs["Factor"].default_value = 0.90
+    nt.links.new(ao_ramp.outputs["Color"], mul_grain.inputs["A"])
+    nt.links.new(grain_ramp.outputs["Color"], mul_grain.inputs["B"])
+
+    # 3. Smoked gunmetal/pewter edge wear along crisp fold peaks so silhouette reads boldly!
+    pt_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    pt_ramp.color_ramp.elements[0].position = 0.506
+    pt_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    pt_ramp.color_ramp.elements[1].position = 0.562
+    pt_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+    nt.links.new(geom.outputs["Pointiness"], pt_ramp.inputs["Fac"])
+
+    math_ew = nt.nodes.new("ShaderNodeMath")
+    math_ew.operation = "MULTIPLY"
+    math_ew.inputs[1].default_value = 0.58
+    nt.links.new(pt_ramp.outputs["Color"], math_ew.inputs[0])
+
+    mix_edge = nt.nodes.new("ShaderNodeMix")
+    mix_edge.data_type = "RGBA"
+    mix_edge.blend_type = "MIX"
+    mix_edge.inputs["B"].default_value = (0.28, 0.31, 0.36, 1.0)  # smoked pewter metallic ridge catch!
+    nt.links.new(math_ew.outputs["Value"], mix_edge.inputs["Factor"])
+    nt.links.new(mul_grain.outputs["Result"], mix_edge.inputs["A"])
+
+    nt.links.new(mix_edge.outputs["Result"], emit.inputs["Color"])
+    return mat
+
+
 def bake_pack_for_blend(target, mat_kind, mat_builder, prefix, res=1024):
     """Open target blend, assign procedural 3D material to all 4 meshes, and bake EMIT onto each UVMap!"""
     t0 = time.time()
@@ -371,7 +470,13 @@ def bake_pack_for_blend(target, mat_kind, mat_builder, prefix, res=1024):
             im.colorspace_settings.name = "sRGB"
             tn.image = im
             nt.links.new(tn.outputs["Color"], bsdf.inputs["Base Color"])
-            if mat_kind == "iron":
+            if mat_kind == "blackmetal":
+                bsdf.inputs["Metallic"].default_value = 0.95
+                bsdf.inputs["Roughness"].default_value = 0.21
+                if "Emission Color" in bsdf.inputs:
+                    nt.links.new(tn.outputs["Color"], bsdf.inputs["Emission Color"])
+                    bsdf.inputs["Emission Strength"].default_value = 0.06
+            elif mat_kind == "iron":
                 bsdf.inputs["Metallic"].default_value = 0.90
                 bsdf.inputs["Roughness"].default_value = 0.28
                 if "Emission Color" in bsdf.inputs:
@@ -446,7 +551,19 @@ def generate_tileable_swatches(res=512):
         np.clip(iron_val * 1.05, 0, 1),
     ], axis=2)
 
-    for fname, arr in (("mat_sculpt_clay.png", clay_rgb), ("mat_forged_iron.png", iron_rgb)):
+    # 3. Seamless Black Metal (Anodized Obsidian Titanium) swatch
+    bm_val = np.clip(0.24 + 0.055 * i_brush + 0.035 * i_macro + 0.022 * i_streak, 0.08, 0.44)
+    bm_rgb = np.stack([
+        np.clip(bm_val * 0.93, 0, 1),
+        np.clip(bm_val * 0.98, 0, 1),
+        np.clip(bm_val * 1.08, 0, 1),
+    ], axis=2)
+
+    for fname, arr in (
+        ("mat_sculpt_clay.png", clay_rgb),
+        ("mat_forged_iron.png", iron_rgb),
+        ("mat_black_metal.png", bm_rgb),
+    ):
         out_p = os.path.join(OUT_TEX_DIR, fname)
         rgba = np.ones((res, res, 4), dtype=np.float32)
         rgba[:, :, :3] = arr
@@ -461,10 +578,15 @@ def generate_tileable_swatches(res=512):
 
 
 def main():
+    only = os.environ.get("ONLY_MAT", "").strip().lower()
     generate_tileable_swatches(res=512)
     for target in TARGETS:
-        bake_pack_for_blend(target, "clay", build_clay_bake_material, target["clay_prefix"], res=1024)
-        bake_pack_for_blend(target, "iron", build_iron_bake_material, target["iron_prefix"], res=1024)
+        if not only or only == "clay":
+            bake_pack_for_blend(target, "clay", build_clay_bake_material, target["clay_prefix"], res=1024)
+        if not only or only == "iron":
+            bake_pack_for_blend(target, "iron", build_iron_bake_material, target["iron_prefix"], res=1024)
+        if not only or only == "blackmetal":
+            bake_pack_for_blend(target, "blackmetal", build_blackmetal_bake_material, target["blackmetal_prefix"], res=1024)
 
 
 if __name__ == "__main__":

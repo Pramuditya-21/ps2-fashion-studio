@@ -264,9 +264,11 @@ export class ViewportEngine {
     const is1to1 = isCustomPrajaRig(this.currentGender);
     const finish = detectMaterialFinish(slot.srcUrl);
     this.slotFinishByKey[matKey] = finish;
-    // Preserve full 1024px clarity on Praja's Face/Skin (and 3D-baked Clay/Iron!) at 512px+ Studio default
+    // Preserve full 1024px clarity on Praja's Face/Skin (and 3D-baked Clay/Iron/BlackMetal!) at 512px+ Studio default
     const want1024 =
-      is1to1 && this.ps2Res >= 512 && (matKey === "Skin" || finish === "clay" || finish === "iron");
+      is1to1 &&
+      this.ps2Res >= 512 &&
+      (matKey === "Skin" || finish === "clay" || finish === "iron" || finish === "blackmetal");
     const res = want1024 ? 1024 : this.ps2Res;
     const cvs = this.canvasesByKey[matKey];
     const resized = cvs.width !== res || cvs.height !== res;
@@ -377,19 +379,43 @@ export class ViewportEngine {
     const is1to1 = isCustomPrajaRig(this.currentGender);
     const finish: MaterialFinish = this.slotFinishByKey[matKey] || "default";
     const isIron = finish === "iron";
+    const isBlackMetal = finish === "blackmetal";
+    const isMetallic = isIron || isBlackMetal;
     const isClay = finish === "clay";
     const isPrajaFace = is1to1 && matKey === "Skin" && finish === "default";
     const wantSide = is1to1 ? THREE.DoubleSide : THREE.FrontSide;
     // Per-slot PBR finish tuning:
-    //   - Forged Iron (Besi): high metalness (0.88), brushed roughness (0.26), studio RoomEnvironment reflection!
+    //   - Black Metal (Item): anodized obsidian titanium (metalness 0.94, roughness 0.22, crisp 2.05 studio envMap!)
+    //   - Forged Iron (Besi): bright brushed steel (metalness 0.88, roughness 0.27, 1.55 studio envMap!)
     //   - Sculpt Clay       : matte studio putty (roughness 0.88, metalness 0.0, subtle 0.14 wrap so 3D folds pop!)
     //   - Praja Face        : soft-lit stylized portrait shading (emissive 0.56, balanced diffuse)
     //   - Standard Fabric   : matte fabric (0.36 on Praja photo/atlas, 0.0 on modular wardrobe)
-    const wantEmissive = isIron ? 0.08 : isClay ? 0.14 : is1to1 ? (isPrajaFace ? 0.56 : 0.36) : 0.0;
-    const wantBaseHex = isPrajaFace ? 0xb4b4b4 : 0xffffff;
-    const wantMetalness = isIron ? 0.88 : 0.0;
-    const wantRoughness = isIron ? 0.27 : isClay ? 0.88 : isPrajaFace ? 0.98 : is1to1 ? 0.94 : 0.88;
-    const wantEnvMap = isIron ? this.metalEnvMap : null;
+    const wantEmissive = isBlackMetal
+      ? 0.0
+      : isIron
+      ? 0.08
+      : isClay
+      ? 0.14
+      : is1to1
+      ? isPrajaFace
+        ? 0.56
+        : 0.36
+      : 0.0;
+    const wantBaseHex = isBlackMetal ? 0x3a3f48 : isPrajaFace ? 0xb4b4b4 : 0xffffff;
+    const wantMetalness = isBlackMetal ? 0.96 : isIron ? 0.88 : 0.0;
+    const wantRoughness = isBlackMetal
+      ? 0.19
+      : isIron
+      ? 0.27
+      : isClay
+      ? 0.88
+      : isPrajaFace
+      ? 0.98
+      : is1to1
+      ? 0.94
+      : 0.88;
+    const wantEnvMap = isMetallic ? this.metalEnvMap : null;
+    const wantEnvIntensity = isBlackMetal ? 1.45 : isIron ? 1.55 : 0.0;
 
     let mat = this.matsByKey[matKey];
     const isBasic = Boolean(mat && (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial);
@@ -401,6 +427,7 @@ export class ViewportEngine {
     const prevMetal = stdMat ? stdMat.metalness : wantMetalness;
     const prevRough = stdMat ? stdMat.roughness : wantRoughness;
     const prevEnv = stdMat ? stdMat.envMap : wantEnvMap;
+    const prevEnvInt = stdMat ? stdMat.envMapIntensity : wantEnvIntensity;
     if (
       !mat ||
       isBasic !== this.unlit ||
@@ -410,7 +437,8 @@ export class ViewportEngine {
       prevBaseHex !== wantBaseHex ||
       Math.abs(prevMetal - wantMetalness) > 0.01 ||
       Math.abs(prevRough - wantRoughness) > 0.01 ||
-      prevEnv !== wantEnvMap
+      prevEnv !== wantEnvMap ||
+      Math.abs(prevEnvInt - wantEnvIntensity) > 0.01
     ) {
       mat = this.unlit
         ? new THREE.MeshBasicMaterial({
@@ -428,7 +456,7 @@ export class ViewportEngine {
             emissiveMap: wantEmissive > 0 ? tex : null,
             emissiveIntensity: wantEmissive,
             envMap: wantEnvMap,
-            envMapIntensity: isIron ? 1.55 : 0.0,
+            envMapIntensity: wantEnvIntensity,
             vertexColors: useVC,
             roughness: wantRoughness,
             metalness: wantMetalness,

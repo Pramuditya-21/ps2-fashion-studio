@@ -454,6 +454,10 @@ function StudioWorkspace({
         title: "Forged Iron (Besi) UV Wrap Applied",
         description: "Brushed dark steel with baked 3D edge wear & real-time metallic reflections across all 4 slots.",
       },
+      blackmetal: {
+        title: "Metal Item (Black Chrome) Applied",
+        description: "Anodized obsidian titanium with deep 3D AO cavities & sleek dark-chrome reflections across all 4 slots.",
+      },
     };
     showToast({ ...packToast[pack], status: "success" });
   };
@@ -953,10 +957,11 @@ function StudioWorkspace({
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
-                        { id: "atlas" as PrajaTexPack, label: "Stylized Atlas" },
-                        { id: "photo" as PrajaTexPack, label: "Photo Wrap" },
-                        { id: "clay" as PrajaTexPack, label: "Sculpt Clay" },
-                        { id: "iron" as PrajaTexPack, label: "Besi / Iron" },
+                        { id: "atlas" as PrajaTexPack, label: "Stylized Atlas", full: false },
+                        { id: "photo" as PrajaTexPack, label: "Photo Wrap", full: false },
+                        { id: "clay" as PrajaTexPack, label: "Sculpt Clay", full: false },
+                        { id: "iron" as PrajaTexPack, label: "Besi / Iron", full: false },
+                        { id: "blackmetal" as PrajaTexPack, label: "Metal Item · Black Chrome", full: true },
                       ] as const
                     ).map((tp) => (
                       <button
@@ -964,6 +969,8 @@ function StudioWorkspace({
                         type="button"
                         onClick={() => handlePrajaTexPackChange(tp.id)}
                         className={`press rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                          tp.full ? "col-span-2" : ""
+                        } ${
                           prajaTexPack === tp.id
                             ? "border-lime-400/80 bg-lime-400/15 text-lime-300"
                             : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
@@ -1495,6 +1502,8 @@ function StudioWorkspace({
                           resolvedUrl = getPrajaTextureMap(gender, "clay")[activeMat] || sw.url;
                         } else if (sw.url.includes("mat_forged_iron")) {
                           resolvedUrl = getPrajaTextureMap(gender, "iron")[activeMat] || sw.url;
+                        } else if (sw.url.includes("mat_black_metal")) {
+                          resolvedUrl = getPrajaTextureMap(gender, "blackmetal")[activeMat] || sw.url;
                         } else if (sw.url.includes("praja_atlas_40k_")) {
                           resolvedUrl = getPrajaTextureMap(gender, "atlas")[activeMat] || sw.url;
                         } else if (sw.url.includes("praja_hy3d1_")) {
