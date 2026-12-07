@@ -251,8 +251,11 @@ export class ViewportEngine {
   }
 
   renderSlotCanvas(matKey: MatSlotKey, slot: SlotTexState) {
-    const res = this.ps2Res;
+    const is1to1 = isCustomPrajaRig(this.currentGender);
+    // Preserve full 1024px clarity on Praja's Face/Skin at 512px+ Studio default (still respects <=256px retro mode!)
+    const res = is1to1 && matKey === "Skin" && this.ps2Res >= 512 ? 1024 : this.ps2Res;
     const cvs = this.canvasesByKey[matKey];
+    const resized = cvs.width !== res || cvs.height !== res;
     cvs.width = res;
     cvs.height = res;
     const ctx = cvs.getContext("2d", { willReadFrequently: true })!;
@@ -334,7 +337,8 @@ export class ViewportEngine {
     }
 
     let tex = this.texturesByKey[matKey];
-    if (!tex) {
+    if (!tex || resized) {
+      if (tex) tex.dispose();
       tex = new THREE.CanvasTexture(cvs);
       tex.flipY = false;
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -342,6 +346,7 @@ export class ViewportEngine {
     }
     tex.minFilter = this.nearest ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter;
     tex.magFilter = this.nearest ? THREE.NearestFilter : THREE.LinearFilter;
+    tex.anisotropy = this.nearest ? 1 : 8;
     tex.generateMipmaps = !this.nearest;
     tex.needsUpdate = true;
 
@@ -356,20 +361,27 @@ export class ViewportEngine {
     const useVC = slotMeshes.length > 0 && slotMeshes.every((m) => Boolean(m.geometry?.attributes?.color));
 
     const is1to1 = isCustomPrajaRig(this.currentGender);
+    const isPrajaFace = is1to1 && matKey === "Skin";
     const wantSide = is1to1 ? THREE.DoubleSide : THREE.FrontSide;
-    const wantEmissive = is1to1 ? 0.36 : 0.0;
+    // Soft-lit stylized face shading on custom Praja Skin so painted eyes/brows/cheeks pop cleanly
+    // without harsh plastic shadows over soft full-body clay geometry!
+    const wantEmissive = is1to1 ? (isPrajaFace ? 0.56 : 0.36) : 0.0;
+    const wantBaseHex = isPrajaFace ? 0xb4b4b4 : 0xffffff;
     let mat = this.matsByKey[matKey];
     const isBasic = Boolean(mat && (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial);
     const prevVC = Boolean(mat && (mat as THREE.MeshStandardMaterial).vertexColors);
     const prevSide = mat ? mat.side : wantSide;
     const prevEmissive =
       mat && !isBasic ? (mat as THREE.MeshStandardMaterial).emissiveIntensity : wantEmissive;
+    const prevBaseHex =
+      mat && !isBasic ? (mat as THREE.MeshStandardMaterial).color.getHex() : wantBaseHex;
     if (
       !mat ||
       isBasic !== this.unlit ||
       prevVC !== useVC ||
       prevSide !== wantSide ||
-      Math.abs(prevEmissive - wantEmissive) > 0.01
+      Math.abs(prevEmissive - wantEmissive) > 0.01 ||
+      prevBaseHex !== wantBaseHex
     ) {
       mat = this.unlit
         ? new THREE.MeshBasicMaterial({
@@ -381,12 +393,13 @@ export class ViewportEngine {
           })
         : new THREE.MeshStandardMaterial({
             name: "Mat_" + matKey,
+            color: new THREE.Color(wantBaseHex),
             map: tex,
             emissive: is1to1 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
             emissiveMap: is1to1 ? tex : null,
             emissiveIntensity: wantEmissive,
             vertexColors: useVC,
-            roughness: is1to1 ? 0.94 : 0.88,
+            roughness: isPrajaFace ? 0.98 : is1to1 ? 0.94 : 0.88,
             metalness: 0.0,
             flatShading: false,
             wireframe: this.wireframe,

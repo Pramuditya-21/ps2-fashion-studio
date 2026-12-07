@@ -56,7 +56,7 @@ TARGETS = [
 ]
 
 
-def exterior_bg_flood_mask(rgb_crop, bg_thresh=0.048, seed_border=True, keep_largest=True, zero_rects=None):
+def exterior_bg_flood_mask(rgb_crop, bg_thresh=0.048, seed_border=True, keep_largest=True, zero_rects=None, bleed_erode=1):
     """
     Extract a 100% solid foreground mask from a black-background sprite crop WITHOUT punching
     holes in interior dark ink lines or dark hair/jacket folds!
@@ -137,10 +137,10 @@ def exterior_bg_flood_mask(rgb_crop, bg_thresh=0.048, seed_border=True, keep_lar
     x0, x1 = max(0, int(xs.min())), min(W, int(xs.max()) + 1)
     crop_rgb = rgb_crop[y0:y1, x0:x1].copy()
     crop_fg = fg[y0:y1, x0:x1].copy()
-    fg_core = wrap_mod.erode_mask(crop_fg, iters=1)
+    fg_core = wrap_mod.erode_mask(crop_fg, iters=bleed_erode)
     if not fg_core.any():
         fg_core = crop_fg
-    rgb_bleed = wrap_mod.inpaint_nearest(crop_rgb, fg_core, max_iters=32)
+    rgb_bleed = wrap_mod.inpaint_nearest(crop_rgb, fg_core, max_iters=40)
     return rgb_bleed, fg_core, crop_fg
 
 
@@ -152,18 +152,18 @@ def load_atlas_sprites(path):
     rgb_top = np.array(im.pixels[:], dtype=np.float32).reshape(H, W, 4)[::-1, :, :3].copy()
     bpy.data.images.remove(im)
 
-    def crop(x0, y0, x1, y1, bg_thresh=0.048, zero_rects=None, keep_largest=True):
+    def crop(x0, y0, x1, y1, bg_thresh=0.048, zero_rects=None, keep_largest=True, bleed_erode=1):
         sub = rgb_top[y0:y1, x0:x1].copy()
         rgb_b, fg_c, fg_r = exterior_bg_flood_mask(
-            sub, bg_thresh=bg_thresh, keep_largest=keep_largest, zero_rects=zero_rects
+            sub, bg_thresh=bg_thresh, keep_largest=keep_largest, zero_rects=zero_rects, bleed_erode=bleed_erode
         )
         return {"rgb": rgb_b, "fg_core": fg_c, "fg": fg_r, "H": rgb_b.shape[0], "W": rgb_b.shape[1]}
 
     sprites = {
         # Top row: Head & Hair + Hands
-        "head_front":   crop(32, 32, 194, 236, bg_thresh=0.048),
-        "head_side_L":  crop(190, 32, 354, 236, bg_thresh=0.048),
-        "head_side_R":  crop(360, 36, 510, 238, bg_thresh=0.048),
+        "head_front":   crop(32, 32, 194, 236, bg_thresh=0.048, bleed_erode=3),
+        "head_side_L":  crop(190, 32, 354, 236, bg_thresh=0.048, bleed_erode=3),
+        "head_side_R":  crop(360, 36, 510, 238, bg_thresh=0.048, bleed_erode=3),
         "hand_L":       crop(712, 40, 854, 226, bg_thresh=0.055, zero_rects=[(100, 0, 142, 35)]),
         "hand_R":       crop(852, 40, 992, 226, bg_thresh=0.055, zero_rects=[(0, 0, 40, 35)]),
 
@@ -283,10 +283,108 @@ def row_fg_spans(fg_mask, split_mid=False):
     return full_x0, full_x1, left_x0, left_x1, right_x0, right_x1
 
 
+def _smoothstep(edge0, edge1, x):
+    denom = np.asarray(edge1, dtype=np.float32) - np.asarray(edge0, dtype=np.float32)
+    denom = np.where(np.abs(denom) < 1e-6, np.where(denom < 0.0, -1e-6, 1e-6), denom)
+    t = np.clip((x - edge0) / denom, 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _upscale_and_sharpen_sprite(sp, scale=2, amount=0.52):
+    """
+    2x Catmull-Rom / bicubic-like smooth upscale + edge-preserving unsharp mask on small portrait
+    sprites (`141x194`) so irises, eyelashes, eyebrows, lips, and hair strokes bake razor-crisp!
+    """
+    rgb = sp["rgb"]
+    fg = sp["fg"]
+    H, W, _ = rgb.shape
+    nH, nW = H * scale, W * scale
+
+    # Separable cubic interpolation (Catmull-Rom a=-0.5) in pure NumPy
+    def _cubic_1d(arr, new_len, axis):
+        old_len = arr.shape[axis]
+        coords = np.linspace(0.0, old_len - 1.0, new_len, dtype=np.float32)
+        i0 = np.floor(coords).astype(np.int32)
+        t = coords - i0
+        t2, t3 = t * t, t * t * t
+        w_m1 = -0.5 * t3 + t2 - 0.5 * t
+        w_0  =  1.5 * t3 - 2.5 * t2 + 1.0
+        w_p1 = -1.5 * t3 + 2.0 * t2 + 0.5 * t
+        w_p2 =  0.5 * t3 - 0.5 * t2
+
+        def _take(idx):
+            c = np.clip(idx, 0, old_len - 1)
+            return np.take(arr, c, axis=axis)
+
+        sh = [1] * arr.ndim
+        sh[axis] = new_len
+        out = (
+            _take(i0 - 1) * w_m1.reshape(sh)
+            + _take(i0)     * w_0.reshape(sh)
+            + _take(i0 + 1) * w_p1.reshape(sh)
+            + _take(i0 + 2) * w_p2.reshape(sh)
+        )
+        return np.clip(out, 0.0, 1.0)
+
+    up = _cubic_1d(_cubic_1d(rgb, nH, axis=0), nW, axis=1)
+
+    # Gentle edge-preserving unsharp mask (5-tap separable binomial blur)
+    p = np.pad(up, ((2, 2), (2, 2), (0, 0)), mode="edge")
+    blur_y = (p[:-4] + 4 * p[1:-3] + 6 * p[2:-2] + 4 * p[3:-1] + p[4:]) / 16.0
+    blur = (blur_y[:, :-4] + 4 * blur_y[:, 1:-3] + 6 * blur_y[:, 2:-2] + 4 * blur_y[:, 3:-1] + blur_y[:, 4:]) / 16.0
+    detail = up - blur
+    # Softly dampen high-frequency micro-noise on smooth skin while keeping eyes/brows/lips/hair sharp
+    mag = np.linalg.norm(detail, axis=2, keepdims=True)
+    gate = _smoothstep(0.015, 0.055, mag)
+    sharp = np.clip(up + detail * (amount * gate), 0.0, 1.0)
+
+    # Upsample fg mask nearest
+    yi = np.clip(np.round(np.linspace(0, H - 1, nH)).astype(np.int32), 0, H - 1)
+    xi = np.clip(np.round(np.linspace(0, W - 1, nW)).astype(np.int32), 0, W - 1)
+    fg_up = fg[np.ix_(yi, xi)]
+    return {"rgb": sharp, "fg": fg_up, "fg_core": fg_up, "H": nH, "W": nW}
+
+
+def _match_skin_tone(sp_side, sp_front):
+    """
+    Color-match cheek/skin pixels of `sp_side` to the exact mean & warmth of `sp_front` skin
+    so Front-to-Side transition across the cheekbone & temple is 100% seamless!
+    """
+    rf, ff = sp_front["rgb"], sp_front["fg"]
+    rs, fs = sp_side["rgb"].copy(), sp_side["fg"]
+
+    def _skin_mask(rgb, fg):
+        r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+        return fg & (r > 0.42) & (g > 0.30) & ((r - b) > 0.06) & ((r - g) > 0.03)
+
+    mf = _skin_mask(rf, ff)
+    ms = _skin_mask(rs, fs)
+    if mf.sum() < 50 or ms.sum() < 50:
+        return sp_side
+
+    mean_f = rf[mf].mean(axis=0)
+    std_f = rf[mf].std(axis=0) + 1e-4
+    mean_s = rs[ms].mean(axis=0)
+    std_s = rs[ms].std(axis=0) + 1e-4
+
+    # Soft skin weight (0 on black hair, 1 on warm skin) so dark hair isn't shifted!
+    r, g, b = rs[:, :, 0], rs[:, :, 1], rs[:, :, 2]
+    skin_w = _smoothstep(0.24, 0.45, r) * _smoothstep(0.02, 0.08, r - b)
+    # Match mean + gentle 50% std match for identical luminous painterly warmth
+    gain = np.clip(0.5 + 0.5 * (std_f / std_s), 0.85, 1.18)
+    matched = np.clip((rs - mean_s[None, None, :]) * gain[None, None, :] + mean_f[None, None, :], 0.0, 1.0)
+    rs_out = rs * (1.0 - skin_w[:, :, None]) + matched * skin_w[:, :, None]
+    return dict(sp_side, rgb=rs_out)
+
+
 def bake_head_hands(obj, sprites, out_path, orig_skin_tex=None, res=1024):
     """
-    Bake stylized Head/Hair (Front + Left/Right Profiles + Back Hair) & Hands onto Mat_Skin,
-    AND seamlessly paint funnel-collar rim & sleeve wrist cuffs with stylized black jacket fabric!
+    High-precision stylized Head/Hair & Hands baker:
+      - 2x bicubic upscaled + edge-preserving sharpened portrait sprites (crisp eyes, brows, lips!)
+      - Skin-tone matched Front + Side profiles (zero two-tone seam!)
+      - Piecewise 3D landmark warp locking eyes, nose tip/nostrils, lips & chin to exact 3D sculpt!
+      - Smooth azimuth cubic blend (zero vertical cheek cut, zero spiky bangs cut!)
+      - Analytical 3D funnel-collar crease curve with silky 6mm feather (zero sawtooth jawline!)
     """
     t0 = time.time()
     pos_buf, nrm_buf, occ_buf = wrap_mod.rasterize_part_uv_buffers(obj, res=res)
@@ -296,7 +394,7 @@ def bake_head_hands(obj, sprites, out_path, orig_skin_tex=None, res=1024):
     px, py, pz = P[:, 0], P[:, 1], P[:, 2]
     nx, ny, nz = N[:, 0], N[:, 1], N[:, 2]
 
-    # Load original photo-wrap skin texture as exact semantic mask for funnel collar rim & wrist cuffs!
+    # Original photo-wrap skin texture ONLY used for clean sleeve wrist cuffs (NOT jagged collar!)
     orig_rgb = None
     if orig_skin_tex and os.path.exists(orig_skin_tex):
         im_o = bpy.data.images.load(orig_skin_tex, check_existing=False)
@@ -306,6 +404,11 @@ def bake_head_hands(obj, sprites, out_path, orig_skin_tex=None, res=1024):
         oy = np.clip((ys * (oH - 1) / max(1, res - 1)).astype(np.int32), 0, oH - 1)
         ox = np.clip((xs * (oW - 1) / max(1, res - 1)).astype(np.int32), 0, oW - 1)
         orig_rgb = arr_o[oy, ox]
+
+    # Pre-upscale & color-match head sprites once!
+    sp_front = _upscale_and_sharpen_sprite(sprites["head_front"], scale=2, amount=0.55)
+    sp_side_matched = _match_skin_tone(sprites["head_side_L"], sprites["head_front"])
+    sp_side = _upscale_and_sharpen_sprite(sp_side_matched, scale=2, amount=0.45)
 
     M = len(xs)
     col = np.zeros((M, 3), dtype=np.float32)
@@ -318,93 +421,98 @@ def bake_head_hands(obj, sprites, out_path, orig_skin_tex=None, res=1024):
         hx, hy, hz = px[h_idx], py[h_idx], pz[h_idx]
         hnx, hny, hnz = nx[h_idx], ny[h_idx], nz[h_idx]
 
-        # Measure TRUE 3D head bounds strictly above the funnel collar (z >= 1.615)!
+        # Measure exact 3D nose tip & head bounds strictly above collar (z >= 1.615)
         pure_h = hz >= 1.615
-        x_lo_h = float(np.percentile(hx[pure_h], 0.8))
-        x_hi_h = float(np.percentile(hx[pure_h], 99.2))
-        x_mid_h = 0.5 * (x_lo_h + x_hi_h)
-        x_half_h = max(0.085, 0.5 * (x_hi_h - x_lo_h))
-
         z_crown = float(hz.max())
-        nose_band = (hz >= 1.59) & (hz <= 1.64) & (np.abs(hx - x_mid_h) < 0.03)
-        y_nose = float(hy[nose_band].min()) if nose_band.any() else float(np.percentile(hy[pure_h], 0.8))
-        y_back = float(np.percentile(hy[pure_h], 99.3))
-
-        # Exact vertical feature alignment:
-        #   z_crown=1.780 -> vy=0.00, 3D eyes z=1.655 -> vy=0.45, 3D nose z=1.615 -> vy=0.59, 3D chin z=1.548 -> vy=0.84
-        z_chin = 1.548
-        z_span = (z_crown - z_chin) / 0.845
-
-        vy_head = np.clip((z_crown - hz) / z_span, 0.0, 0.99)
-        # Front face projection (-Y) locked strictly to true head center & width!
-        ux_front = np.clip(0.5 + ((hx - x_mid_h) / (x_half_h * 2.02)), 0.0, 1.0)
-        c_front, fg_front = sample_sprite(sprites["head_front"], ux_front, vy_head)
-
-        # Side profiles: head_side_L/R have back hair at ux=0.03, nose tip at ux=0.97
-        ux_side = np.clip(0.03 + 0.94 * (y_back - hy) / max(1e-4, y_back - y_nose), 0.0, 1.0)
-        c_side_L, fg_side_L = sample_sprite(sprites["head_side_L"], ux_side, vy_head)
-        c_side_R, fg_side_R = sample_sprite(sprites["head_side_R"], ux_side, vy_head)
-        use_right_side = hnx < 0.0
-        c_side = np.where(use_right_side[:, None], c_side_L, c_side_R)
-        fg_side = np.where(use_right_side, fg_side_L, fg_side_R)
-
-        # Back of head (+Y): rich stylized dark hair sampled from lush back-hair region of head_side_L
-        az = np.arctan2(hx - x_mid_h, np.maximum(1e-4, hy))
-        ux_back = 0.24 + 0.14 * np.sin(az)
-        vy_back = np.clip(0.06 + 0.52 * ((z_crown - hz) / max(1e-4, z_crown - 1.53)), 0.05, 0.60)
-        c_back_hair, _ = sample_sprite(sprites["head_side_L"], ux_back, vy_back)
-        # Lower back nape (below hairline z < 1.575) transitions cleanly into shaded neck skin
-        neck_blend = np.clip((1.575 - hz) / 0.035, 0.0, 1.0)[:, None]
-        c_neck_skin = np.array([0.70, 0.53, 0.44], dtype=np.float32)
-        c_back = c_back_hair * (1.0 - neck_blend) + c_neck_skin * neck_blend
-
-        # Sharp normal-weighted blending so front eyes/brows/bangs/lips stay 100% razor sharp!
-        w_f = np.maximum(0.0, -hny) ** 3.4
-        w_s = np.maximum(0.0, np.abs(hnx)) ** 3.2
-        w_b = np.maximum(0.0, hny) ** 2.6
-        top_w = np.maximum(0.0, hnz) ** 2.5
-        w_f = np.where(fg_front, w_f + top_w * 0.45, 0.0)
-        w_s = np.where(fg_side, w_s + top_w * 0.35, 0.0)
-        w_b = w_b + top_w * 0.65
-
-        # Strictly protect front face & forehead bangs so side profile NEVER overlaps bangs or eyes!
-        in_face_core = (hny < -0.42) & (np.abs(hx - x_mid_h) < x_half_h * 0.80) & (hz < 1.735) & fg_front
-        w_s = np.where(in_face_core, w_s * 0.01, w_s)
-        w_b = np.where(hny < 0.08, 0.0, w_b)
-
-        w_sum = w_f + w_s + w_b
-        valid_h = w_sum > 1e-4
-        acc = c_front * w_f[:, None] + c_side * w_s[:, None] + c_back * w_b[:, None]
-        head_col = np.zeros_like(acc)
-        head_col[valid_h] = acc[valid_h] / w_sum[valid_h, None]
-
-        # ---- FUNNEL JACKET COLLAR RIM MASK (eliminates peach skin bleed onto black collar!) ----
-        # Strictly trust semantic collar mask from original photo-wrap (`sem_collar`) so the front
-        # chin & lips (hy < -0.04, |hx| < 0.085) are NEVER touched!
-        r_neck = np.hypot(hx - x_mid_h, hy - 0.008)
-        geom_collar = (hz < 1.575) & ((np.abs(hx - x_mid_h) > 0.096) | ((hy > 0.045) & (r_neck > 0.092)))
-        if orig_rgb is not None:
-            o_h = orig_rgb[h_idx]
-            o_lum = 0.299 * o_h[:, 0] + 0.587 * o_h[:, 1] + 0.114 * o_h[:, 2]
-            o_not_skin = (o_h[:, 0] - o_h[:, 2]) < 0.070
-            sem_collar = (hz < 1.610) & (o_lum < 0.24) & o_not_skin
-            is_collar = sem_collar | geom_collar
+        nose_band = (hz >= 1.585) & (hz <= 1.645) & (np.abs(hx) < 0.04)
+        if nose_band.any():
+            nb_i = np.argmin(hy[nose_band])
+            x_nose = float(hx[nose_band][nb_i])
+            y_nose = float(hy[nose_band][nb_i])
+            z_nose = float(hz[nose_band][nb_i])
         else:
-            is_collar = geom_collar
+            x_nose, y_nose, z_nose = -0.0056, -0.1240, 1.6095
 
-        if is_collar.any():
-            # Sample matching stylized charcoal-black collar tone directly from jacket_front / jacket_back!
-            ci = np.where(is_collar)[0]
-            vy_col = np.clip(0.03 + 0.13 * (1.60 - hz[ci]) / 0.08, 0.03, 0.17)
-            ux_cf = np.clip(0.5 + (hx[ci] / 0.28), 0.28, 0.72)
-            c_cf, _ = sample_sprite(sprites["jacket_front"], ux_cf, vy_col)
-            c_cb, _ = sample_sprite(sprites["jacket_back"], ux_cf, vy_col)
-            wf_c = np.clip(0.5 - hny[ci] * 2.0, 0.0, 1.0)[:, None]
-            head_col[ci] = c_cf * wf_c + c_cb * (1.0 - wf_c)
-            valid_h[ci] = True
+        y_back = float(np.percentile(hy[pure_h], 99.4))
+        y_center = 0.008  # exact skull vertical axis
 
-        col[h_idx[valid_h]] = head_col[valid_h]
-        hit[h_idx[valid_h]] = True
+        # 1. Exact piecewise-linear 3D-to-sprite vertical landmark warp!
+        #    Preserves Praja's exact natural almond eye height & locks eyes, nose tip/nostrils,
+        #    lips & chin dead-on to the 3D sculpt!
+        z_keys = np.array([1.495, 1.544, 1.576, z_nose - 0.005, 1.648, 1.693, z_crown], dtype=np.float32)
+        vy_keys = np.array([0.990, 0.845, 0.720, 0.595,          0.450, 0.300, 0.000], dtype=np.float32)
+        vy_head = np.interp(hz, z_keys, vy_keys).astype(np.float32)
+
+        # 2. Front face projection locked strictly onto 3D nose midline (x_nose);
+        #    0.222m span keeps cheekbones inside [0.16..0.84] so head_front's outer ears NEVER ghost onto mid-cheek!
+        ux_front = np.clip(0.5 + ((hx - x_nose) / 0.222), 0.0, 1.0)
+        c_front, _ = sample_sprite(sp_front, ux_front, vy_head)
+
+        # 3. Symmetrical Side profile projection (skin-matched head_side_L on BOTH -X and +X sides!)
+        #    Maps y_back -> ux=0.02 (back of hair), y_nose -> ux=0.98 (nose tip), ears land dead-on ux~0.40!
+        ux_side = np.clip(0.02 + 0.96 * (y_back - hy) / max(1e-4, y_back - y_nose), 0.0, 1.0)
+        c_side, _ = sample_sprite(sp_side, ux_side, vy_head)
+
+        # 4. Back of head (+Y): lush stylized dark painterly hair sampled seamlessly from sp_side back-hair!
+        dx_h = hx - x_nose
+        dy_fwd = -(hy - y_center)  # +dy_fwd is dead-front (-Y), -dy_fwd is dead-back (+Y)
+        az_rad = np.arctan2(dx_h, dy_fwd)
+        az_deg = np.degrees(np.abs(az_rad))  # 0°=front nose, 90°=ears, 180°=back center
+
+        back_sin = np.sin(np.arctan2(dx_h, np.maximum(1e-4, -dy_fwd)))
+        ux_back = 0.20 + 0.12 * back_sin
+        vy_back = np.clip(0.06 + 0.50 * ((z_crown - hz) / max(1e-4, z_crown - 1.54)), 0.05, 0.58)
+        c_back_hair, _ = sample_sprite(sp_side, ux_back, vy_back)
+        nape_w = _smoothstep(1.592, 1.562, hz)[:, None]
+        c_nape_skin = np.array([0.66, 0.49, 0.41], dtype=np.float32)
+        c_back = c_back_hair * (1.0 - nape_w) + c_nape_skin * nape_w
+
+        # 5. SILKY SMOOTH AZIMUTH BLENDING (ZERO ghost ear on mid-cheek, ZERO cheek seam!)
+        #    - 0°..32°  : 100% crisp Front face (eyes, brows, bangs, nose, lips, front cheeks)
+        #    - 32°..58° : cubic smoothstep Front -> color-matched Side (finishes BEFORE head_front's ears!)
+        #    - 58°..118°: 100% Side profile (clean cheek, sideburns, ears, side hair)
+        #    - 118°..148°: cubic smoothstep Side -> lush Back hair
+        w_f_to_s = _smoothstep(32.0, 58.0, az_deg)
+        w_s_to_b = _smoothstep(118.0, 148.0, az_deg)
+
+        c_fs = c_front * (1.0 - w_f_to_s[:, None]) + c_side * w_f_to_s[:, None]
+        head_col = c_fs * (1.0 - w_s_to_b[:, None]) + c_back * w_s_to_b[:, None]
+
+        # ---- 6. SILKY ANALYTICAL 3D FUNNEL COLLAR BOUNDARY (ZERO sawtooth jawline!) ----
+        r_neck = np.hypot(dx_h, hy - y_center)
+        z_rim = np.interp(
+            az_deg,
+            [0.0, 35.0, 65.0, 90.0, 125.0, 180.0],
+            [1.536, 1.564, 1.582, 1.594, 1.608, 1.612],
+        )
+        r_rim = np.interp(
+            az_deg,
+            [0.0, 35.0, 65.0, 90.0, 125.0, 180.0],
+            [0.095, 0.100, 0.096, 0.100, 0.100, 0.100],
+        )
+        # Smooth collar factor: 1.0 when below collar rim AND flared outward (or deep inside collar)
+        w_below = _smoothstep(z_rim + 0.004, z_rim - 0.005, hz)
+        w_flare = np.maximum(
+            _smoothstep(r_rim - 0.005, r_rim + 0.005, r_neck),
+            _smoothstep(z_rim - 0.010, z_rim - 0.020, hz),
+        )
+        w_collar = w_below * w_flare
+
+        # Subtle natural jaw ambient shadow in the 10mm right above collar rim (gives crisp jaw pop!)
+        jaw_ao = 1.0 - 0.12 * _smoothstep(z_rim + 0.016, z_rim - 0.002, hz) * (1.0 - w_collar)
+        head_col = head_col * jaw_ao[:, None]
+
+        # Sample matching stylized charcoal-black collar fabric from jacket_front / jacket_back!
+        vy_col = np.clip(0.03 + 0.13 * (1.60 - hz) / 0.08, 0.03, 0.17)
+        ux_cf = np.clip(0.5 + (hx / 0.28), 0.28, 0.72)
+        c_cf, _ = sample_sprite(sprites["jacket_front"], ux_cf, vy_col)
+        c_cb, _ = sample_sprite(sprites["jacket_back"], ux_cf, vy_col)
+        wf_c = np.clip(0.5 - hny * 2.0, 0.0, 1.0)[:, None]
+        c_collar = c_cf * wf_c + c_cb * (1.0 - wf_c)
+
+        head_col = head_col * (1.0 - w_collar[:, None]) + c_collar * w_collar[:, None]
+        col[h_idx] = head_col
+        hit[h_idx] = True
 
     # ---- B. HANDS (z < 1.35) + BLACK SLEEVE WRIST CUFFS ----
     for side_sign, sp_key, sl_key in ((-1.0, "hand_L", "sleeve_L"), (1.0, "hand_R", "sleeve_R")):
@@ -413,7 +521,6 @@ def bake_head_hands(obj, sprites, out_path, orig_skin_tex=None, res=1024):
             continue
         hi = np.where(m_hand)[0]
         hp = P[hi]
-        # Clean stylized hand skin texture: erode hand mask slightly extra so dark inter-finger lines stay crisp!
         sp_h = sprites[sp_key]
         fg_inner = wrap_mod.erode_mask(sp_h["fg_core"], iters=2)
         if fg_inner.any():
@@ -438,7 +545,6 @@ def bake_head_hands(obj, sprites, out_path, orig_skin_tex=None, res=1024):
         vy_h = 0.94 - 0.84 * t_len
         c_h, _ = sample_sprite(sp_h_clean, ux_h, vy_h)
 
-        # Seamlessly paint any jacket wrist-cuff overlap pixels on Praja_HeadHands with stylized black sleeve cuff!
         if orig_rgb is not None:
             o_ha = orig_rgb[hi]
             o_lum = 0.299 * o_ha[:, 0] + 0.587 * o_ha[:, 1] + 0.114 * o_ha[:, 2]
