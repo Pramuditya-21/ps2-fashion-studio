@@ -169,9 +169,10 @@ export const CUT_CATEGORIES: {
     label: "Footwear",
     mat: "Shoes",
     options: [
-      { value: "Shoes_NB990", label: "NB 990v5", tris: 192 },
-      { value: "Shoes_TrailRunner", label: "XT-6 Trail", tris: 96 },
-      { value: "Shoes_HikingBoot", label: "Mid Boot", tris: 96 },
+      { value: "Shoes_FuelCellTrail", label: "NB FuelCell", tris: 7756 },
+      { value: "Shoes_NB990", label: "NB 990v5", tris: 1248 },
+      { value: "Shoes_TrailRunner", label: "XT-6 Trail", tris: 448 },
+      { value: "Shoes_HikingBoot", label: "Mid Boot", tris: 448 },
     ],
   },
   {
@@ -231,6 +232,7 @@ export const STARTER_SWATCHES: Record<MatSlotKey, { label: string; url: string }
     { label: "Carbon Nylon", url: "/assets/textures/bag_cordura_black.png" },
   ],
   Shoes: [
+    { label: "NB FuelCell Vibram", url: "/assets/textures/shoes_nb_fuelcell_black.png" },
     { label: "Stylized NB 990v5", url: "/assets/textures/praja_atlas_40k_shoes.png" },
     { label: "Photo NB 990v5", url: "/assets/textures/praja_hy3d1_shoes.png" },
     { label: "Sculpt Clay", url: "/assets/textures/mat_sculpt_clay.png" },

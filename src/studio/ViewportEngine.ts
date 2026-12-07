@@ -230,9 +230,13 @@ export class ViewportEngine {
   updateVisibility(cuts: CutsState): { totalTris: number; partBreakdown: { name: string; tris: number }[] } {
     this.shoulderStyle = cuts.shoulder;
     const isPraja1to1 = isCustomPrajaRig(this.currentGender);
+    const prajaShoeMesh =
+      cuts.shoes === "Shoes_FuelCellTrail" && this.meshesByName["Praja_Shoes_FuelCell"]
+        ? "Praja_Shoes_FuelCell"
+        : "Praja_Shoes";
     const activeSet = new Set<string>(
       isPraja1to1
-        ? ["Praja_HeadHands", "Praja_Top", "Praja_Bottom", "Praja_Shoes"]
+        ? ["Praja_HeadHands", "Praja_Top", "Praja_Bottom", prajaShoeMesh]
         : ["Skin_HeadHands", resolveTopMeshName(cuts)]
     );
     if (!isPraja1to1) {
@@ -264,11 +268,13 @@ export class ViewportEngine {
     const is1to1 = isCustomPrajaRig(this.currentGender);
     const finish = detectMaterialFinish(slot.srcUrl);
     this.slotFinishByKey[matKey] = finish;
-    // Preserve full 1024px clarity on Praja's Face/Skin (and 3D-baked Clay/Iron/BlackMetal!) at 512px+ Studio default
+    // Preserve full 1024px clarity on Praja's Face/Skin, 3D-baked Clay/Iron/BlackMetal, and NB FuelCell Vibram!
+    const isFuelCellTex = (slot.srcUrl || "").toLowerCase().includes("fuelcell");
     const want1024 =
-      is1to1 &&
       this.ps2Res >= 512 &&
-      (matKey === "Skin" || finish === "clay" || finish === "iron" || finish === "blackmetal");
+      (isFuelCellTex ||
+        (is1to1 &&
+          (matKey === "Skin" || finish === "clay" || finish === "iron" || finish === "blackmetal")));
     const res = want1024 ? 1024 : this.ps2Res;
     const cvs = this.canvasesByKey[matKey];
     const resized = cvs.width !== res || cvs.height !== res;
@@ -484,7 +490,11 @@ export class ViewportEngine {
       if (matKey === "Skin") return this.meshesByName["Praja_HeadHands"] || null;
       if (matKey === "Top") return this.meshesByName["Praja_Top"] || null;
       if (matKey === "Bottom") return this.meshesByName["Praja_Bottom"] || null;
-      if (matKey === "Shoes") return this.meshesByName["Praja_Shoes"] || null;
+      if (matKey === "Shoes") {
+        return cuts.shoes === "Shoes_FuelCellTrail" && this.meshesByName["Praja_Shoes_FuelCell"]
+          ? this.meshesByName["Praja_Shoes_FuelCell"]
+          : this.meshesByName["Praja_Shoes"] || null;
+      }
       return null;
     }
     if (matKey === "Skin") return this.meshesByName["Skin_HeadHands"] || null;

@@ -1200,6 +1200,32 @@ def build_nb990():
 
 shoes_nb990 = build_nb990()
 
+def build_fuelcell_trail():
+    sys.path.insert(0, "/tmp/ps2-studio-v2/scripts")
+    import model_nb_fuelcell as fc_mod
+    obj = fc_mod.build_nb_fuelcell_pair_object(
+        name="Shoes_FuelCellTrail",
+        x_offset=0.195,
+        y_center_shift=-0.025,
+        length=0.335,
+        width=0.138,
+        height=0.132,
+        toe_out_deg=3.0,
+    )
+    for v in obj.data.vertices:
+        v.co = V(v.co.x, v.co.y, v.co.z)
+    obj.data.update()
+    obj.parent = base_body.parent
+    obj.matrix_parent_inverse = base_body.matrix_parent_inverse.copy()
+    obj.matrix_basis = base_body.matrix_basis.copy()
+    obj.data.materials.clear()
+    obj.data.materials.append(MATS["Shoes"])
+    set_weights(obj, shoes_weights)
+    bake_vertex_ao(obj, strength=0.22, ray_dist_m=0.06)
+    return obj
+
+shoes_fuelcell = build_fuelcell_trail()
+
 # =========================================================
 # 5. ACCESSORIES + 1:1 SCULPTED SUBDIVIDED WAVY CURTAIN HAIR!
 # =========================================================

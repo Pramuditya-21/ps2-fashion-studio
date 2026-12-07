@@ -340,7 +340,17 @@ function StudioWorkspace({
       const texMap = getPrajaTextureMap(nextGender, prajaTexPack);
       await Promise.all(
         PRAJA_1TO1_SLOTS.map(async (mk) => {
-          const url = texMap[mk]!;
+          let url = texMap[mk]!;
+          if (mk === "Shoes" && cuts.shoes === "Shoes_FuelCellTrail") {
+            url =
+              prajaTexPack === "clay"
+                ? "/assets/textures/mat_sculpt_clay.png"
+                : prajaTexPack === "iron"
+                ? "/assets/textures/mat_forged_iron.png"
+                : prajaTexPack === "blackmetal"
+                ? "/assets/textures/mat_black_metal.png"
+                : "/assets/textures/shoes_nb_fuelcell_black.png";
+          }
           const im = await loadImgCached(url);
           nextSlots[mk] = {
             ...nextSlots[mk],
@@ -417,7 +427,18 @@ function StudioWorkspace({
     const nextSlots = { ...slots };
     await Promise.all(
       PRAJA_1TO1_SLOTS.map(async (mk) => {
-        const url = texMap[mk]!;
+        let url = texMap[mk]!;
+        // Keep matching UV texture when Praja is wearing the modeled NB FuelCell Vibram shoe!
+        if (mk === "Shoes" && cuts.shoes === "Shoes_FuelCellTrail") {
+          url =
+            pack === "clay"
+              ? "/assets/textures/mat_sculpt_clay.png"
+              : pack === "iron"
+              ? "/assets/textures/mat_forged_iron.png"
+              : pack === "blackmetal"
+              ? "/assets/textures/mat_black_metal.png"
+              : "/assets/textures/shoes_nb_fuelcell_black.png";
+        }
         const im = await loadImgCached(url);
         nextSlots[mk] = {
           ...nextSlots[mk],
@@ -522,12 +543,79 @@ function StudioWorkspace({
     });
   };
 
+  const handlePrajaShoeSwap = async (shoeVal: "Shoes_NB990" | "Shoes_FuelCellTrail") => {
+    const eng = engineRef.current;
+    if (!eng || !isCustomPrajaRig(gender)) return;
+    const nextCuts: CutsState = { ...cuts, shoes: shoeVal };
+    setCuts(nextCuts);
+    const texMap = getPrajaTextureMap(gender, prajaTexPack);
+    const shoeUrl =
+      shoeVal === "Shoes_FuelCellTrail"
+        ? prajaTexPack === "clay"
+          ? "/assets/textures/mat_sculpt_clay.png"
+          : prajaTexPack === "iron"
+          ? "/assets/textures/mat_forged_iron.png"
+          : prajaTexPack === "blackmetal"
+          ? "/assets/textures/mat_black_metal.png"
+          : "/assets/textures/shoes_nb_fuelcell_black.png"
+        : texMap.Shoes!;
+    const im = await loadImgCached(shoeUrl);
+    const nextSlots = {
+      ...slots,
+      Shoes: {
+        ...slots.Shoes,
+        img: im,
+        srcUrl: shoeUrl,
+        scale: 1,
+        offX: 0,
+        offY: 0,
+        bright: 100,
+        contrast: 102,
+        tintAmt: 0,
+        tintColor: "#ffffff",
+        flipX: false,
+      },
+    };
+    eng.renderSlotCanvas("Shoes", nextSlots.Shoes);
+    const st = eng.updateVisibility(nextCuts);
+    setSlots(nextSlots);
+    setStats(st);
+    setActiveMat("Shoes");
+    redrawUVStage("Shoes", nextSlots, nextCuts);
+    showToast({
+      title: shoeVal === "Shoes_FuelCellTrail" ? "NB FuelCell Vibram Equipped" : "NB 990v5 Restored",
+      description:
+        shoeVal === "Shoes_FuelCellTrail"
+          ? "3D FuelCell trail midsole, Vibram outsole lugs, heel pull-tab & criss-cross laces active!"
+          : "Original sculpted grey NB 990v5 restored on Praja.",
+      status: "success",
+    });
+  };
+
   const handleCutChange = async (catKey: CutCategoryKey, val: string, matKey: MatSlotKey) => {
+    if (isCustomPrajaRig(gender) && catKey === "shoes" && (val === "Shoes_NB990" || val === "Shoes_FuelCellTrail")) {
+      await handlePrajaShoeSwap(val);
+      return;
+    }
     const nextCuts = { ...cuts, [catKey]: val };
     setCuts(nextCuts);
     setActivePreset("");
     if (isCustomPrajaRig(gender) && engineRef.current) {
       await handleGenderChange("male", true);
+    }
+    if (catKey === "shoes" && val === "Shoes_FuelCellTrail" && engineRef.current) {
+      const shoeUrl = "/assets/textures/shoes_nb_fuelcell_black.png";
+      const im = await loadImgCached(shoeUrl);
+      mutateSlot("Shoes", (prev) => ({
+        ...prev,
+        img: im,
+        srcUrl: shoeUrl,
+        scale: 1,
+        offX: 0,
+        offY: 0,
+        tintAmt: 0,
+        tintColor: "#ffffff",
+      }));
     }
     if (engineRef.current) {
       setStats(engineRef.current.updateVisibility(nextCuts));
@@ -981,11 +1069,38 @@ function StudioWorkspace({
                     ))}
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handlePrajaShoeSwap("Shoes_NB990")}
+                      className={`press rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                        cuts.shoes !== "Shoes_FuelCellTrail"
+                          ? "border-orange-400/80 bg-orange-400/15 text-orange-200"
+                          : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Shoe · NB 990v5
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePrajaShoeSwap("Shoes_FuelCellTrail")}
+                      className={`press rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                        cuts.shoes === "Shoes_FuelCellTrail"
+                          ? "border-orange-400/80 bg-orange-400/15 text-orange-200"
+                          : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Shoe · NB FuelCell
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
                         { mk: "Top" as MatSlotKey, label: "Funnel Jacket" },
                         { mk: "Bottom" as MatSlotKey, label: "Pango Cargo" },
-                        { mk: "Shoes" as MatSlotKey, label: "NB 990v5" },
+                        {
+                          mk: "Shoes" as MatSlotKey,
+                          label: cuts.shoes === "Shoes_FuelCellTrail" ? "NB FuelCell" : "NB 990v5",
+                        },
                         { mk: "Skin" as MatSlotKey, label: "Face & Hair" },
                       ] as const
                     ).map((item) => (
@@ -1383,7 +1498,11 @@ function StudioWorkspace({
                     mk === "Bottom"
                       ? isCustom ? "Cargo" : "Btm"
                       : mk === "Shoes"
-                      ? isCustom ? "NB 990" : "Shoe"
+                      ? isCustom
+                        ? cuts.shoes === "Shoes_FuelCellTrail"
+                          ? "FuelCell"
+                          : "NB 990"
+                        : "Shoe"
                       : mk === "Top"
                       ? isCustom ? "Jacket" : "Top"
                       : mk === "Headwear"
@@ -1498,12 +1617,19 @@ function StudioWorkspace({
                     {STARTER_SWATCHES[activeMat].map((sw) => {
                       let resolvedUrl = sw.url;
                       if (isCustomPrajaRig(gender)) {
+                        const isFuelCellActive = activeMat === "Shoes" && cuts.shoes === "Shoes_FuelCellTrail";
                         if (sw.url.includes("mat_sculpt_clay")) {
-                          resolvedUrl = getPrajaTextureMap(gender, "clay")[activeMat] || sw.url;
+                          resolvedUrl = isFuelCellActive
+                            ? sw.url
+                            : getPrajaTextureMap(gender, "clay")[activeMat] || sw.url;
                         } else if (sw.url.includes("mat_forged_iron")) {
-                          resolvedUrl = getPrajaTextureMap(gender, "iron")[activeMat] || sw.url;
+                          resolvedUrl = isFuelCellActive
+                            ? sw.url
+                            : getPrajaTextureMap(gender, "iron")[activeMat] || sw.url;
                         } else if (sw.url.includes("mat_black_metal")) {
-                          resolvedUrl = getPrajaTextureMap(gender, "blackmetal")[activeMat] || sw.url;
+                          resolvedUrl = isFuelCellActive
+                            ? sw.url
+                            : getPrajaTextureMap(gender, "blackmetal")[activeMat] || sw.url;
                         } else if (sw.url.includes("praja_atlas_40k_")) {
                           resolvedUrl = getPrajaTextureMap(gender, "atlas")[activeMat] || sw.url;
                         } else if (sw.url.includes("praja_hy3d1_")) {
