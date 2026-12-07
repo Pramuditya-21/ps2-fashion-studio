@@ -48,10 +48,9 @@ import {
 import {
   CUT_CATEGORIES,
   DYE_SWATCHES,
+  getPrajaTextureMap,
   isCustomPrajaRig,
   MAT_UV_STROKE,
-  PRAJA_1TO1_TEXTURES,
-  PRAJA_40K_TEXTURES,
   PRESETS,
   SHOULDER_STYLES,
   STARTER_SWATCHES,
@@ -60,6 +59,7 @@ import {
   type GenderKey,
   type MatSlotKey,
   type PoseMode,
+  type PrajaTexPack,
   type ShoulderStyleKey,
   type SlotTexState,
 } from "./studio/config";
@@ -180,6 +180,7 @@ function StudioWorkspace({
 
   const [loadingRig, setLoadingRig] = useState(true);
   const [gender, setGender] = useState<GenderKey>("male");
+  const [prajaTexPack, setPrajaTexPack] = useState<PrajaTexPack>("atlas");
   const [activePreset, setActivePreset] = useState<string>("alpine");
   const [leftTab, setLeftTab] = useState<"wardrobe" | "engine">("wardrobe");
   const [cuts, setCuts] = useState<CutsState>({ ...PRESETS.alpine.cuts });
@@ -336,7 +337,7 @@ function StudioWorkspace({
         setActiveMat("Top");
       }
       setActivePreset(nextGender === "praja40k" ? "praja40k" : "praja");
-      const texMap = nextGender === "praja40k" ? PRAJA_40K_TEXTURES : PRAJA_1TO1_TEXTURES;
+      const texMap = getPrajaTextureMap(nextGender, prajaTexPack);
       await Promise.all(
         PRAJA_1TO1_SLOTS.map(async (mk) => {
           const url = texMap[mk]!;
@@ -408,6 +409,44 @@ function StudioWorkspace({
     }
   };
 
+  const handlePrajaTexPackChange = async (pack: PrajaTexPack) => {
+    if (pack === prajaTexPack || !isCustomPrajaRig(gender) || !engineRef.current) return;
+    setPrajaTexPack(pack);
+    const eng = engineRef.current;
+    const texMap = getPrajaTextureMap(gender, pack);
+    const nextSlots = { ...slots };
+    await Promise.all(
+      PRAJA_1TO1_SLOTS.map(async (mk) => {
+        const url = texMap[mk]!;
+        const im = await loadImgCached(url);
+        nextSlots[mk] = {
+          ...nextSlots[mk],
+          img: im,
+          srcUrl: url,
+          scale: 1,
+          offX: 0,
+          offY: 0,
+          bright: 100,
+          contrast: 102,
+          tintAmt: 0,
+          tintColor: "#ffffff",
+          flipX: false,
+        };
+        eng.renderSlotCanvas(mk, nextSlots[mk]);
+      })
+    );
+    setSlots(nextSlots);
+    redrawUVStage(activeMat, nextSlots, cuts);
+    showToast({
+      title: pack === "atlas" ? "Stylized Atlas Sheet Applied" : "Photo Wrap Texture Applied",
+      description:
+        pack === "atlas"
+          ? "Hand-painted PS2 character sheet mapped cleanly across all 4 UV slots."
+          : "Direct front/back/side photo wrap restored across all 4 UV slots.",
+      status: "success",
+    });
+  };
+
   const handleApplyPreset = async (presetKey: string) => {
     const p = PRESETS[presetKey];
     const eng = engineRef.current;
@@ -420,9 +459,12 @@ function StudioWorkspace({
       : gender;
 
     let nextActiveMat = activeMat;
-    if (isCustomPrajaRig(targetGender) && !PRAJA_1TO1_SLOTS.includes(activeMat)) {
-      nextActiveMat = "Top";
-      setActiveMat("Top");
+    if (isCustomPrajaRig(targetGender)) {
+      setPrajaTexPack("atlas");
+      if (!PRAJA_1TO1_SLOTS.includes(activeMat)) {
+        nextActiveMat = "Top";
+        setActiveMat("Top");
+      }
     }
 
     setActivePreset(presetKey);
@@ -895,6 +937,30 @@ function StudioWorkspace({
                       }`}
                     >
                       40K HD (hy3d-1)
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handlePrajaTexPackChange("atlas")}
+                      className={`press rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                        prajaTexPack === "atlas"
+                          ? "border-lime-400/80 bg-lime-400/15 text-lime-300"
+                          : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Stylized Atlas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePrajaTexPackChange("photo")}
+                      className={`press rounded-md border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                        prajaTexPack === "photo"
+                          ? "border-lime-400/80 bg-lime-400/15 text-lime-300"
+                          : "border-border bg-background/70 text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Photo Wrap
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
