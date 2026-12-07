@@ -43,6 +43,9 @@ export class ViewportEngine {
   private recorder: MediaRecorder | null = null;
   private recordedChunks: Blob[] = [];
   private disposed = false;
+  private hemiLight: THREE.HemisphereLight;
+  private keyLight: THREE.DirectionalLight;
+  private fillLight: THREE.DirectionalLight;
 
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
@@ -68,20 +71,20 @@ export class ViewportEngine {
     this.controls.maxDistance = 6.5;
     this.controls.update();
 
-    const hemi = new THREE.HemisphereLight(0xf6f8ff, 0x2a3140, 1.35);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0xf6f8ff, 0x2a3140, 0.85);
+    this.scene.add(this.hemiLight);
 
-    const key = new THREE.DirectionalLight(0xfff7ec, 1.25);
-    key.position.set(2.2, 3.8, 3.2);
-    this.scene.add(key);
+    this.keyLight = new THREE.DirectionalLight(0xfff7ec, 0.72);
+    this.keyLight.position.set(2.2, 3.8, 3.2);
+    this.scene.add(this.keyLight);
 
-    const rim = new THREE.DirectionalLight(0x9ecbff, 0.85);
+    const rim = new THREE.DirectionalLight(0x9ecbff, 0.75);
     rim.position.set(-2.5, 2.4, -2.5);
     this.scene.add(rim);
 
-    const fill = new THREE.DirectionalLight(0xdce6ff, 0.35);
-    fill.position.set(-2.2, 1.2, 2.0);
-    this.scene.add(fill);
+    this.fillLight = new THREE.DirectionalLight(0xdce6ff, 0.25);
+    this.fillLight.position.set(-2.2, 1.2, 2.0);
+    this.scene.add(this.fillLight);
 
     // Soft radial ground contact shadow disc beneath footwear
     const shCvs = document.createElement("canvas");
@@ -139,6 +142,11 @@ export class ViewportEngine {
 
   async loadGenderRig(gender: GenderKey): Promise<void> {
     this.currentGender = gender;
+    // Balanced studio photo-wrap lighting for 1:1 Praja so jet-black & face colors stay 1:1 crisp!
+    const is1to1 = gender === "praja1to1";
+    this.hemiLight.intensity = is1to1 ? 0.82 : 1.35;
+    this.keyLight.intensity = is1to1 ? 0.72 : 1.25;
+    this.fillLight.intensity = is1to1 ? 0.24 : 0.35;
     const url =
       gender === "praja1to1"
         ? "/assets/praja_1to1_rigged.glb"
@@ -344,12 +352,22 @@ export class ViewportEngine {
     const slotMeshes = Object.values(this.meshesByName).filter((m) => m.userData.slotMat === targetName);
     const useVC = slotMeshes.length > 0 && slotMeshes.every((m) => Boolean(m.geometry?.attributes?.color));
 
-    const wantSide = this.currentGender === "praja1to1" ? THREE.DoubleSide : THREE.FrontSide;
+    const is1to1 = this.currentGender === "praja1to1";
+    const wantSide = is1to1 ? THREE.DoubleSide : THREE.FrontSide;
+    const wantEmissive = is1to1 ? 0.36 : 0.0;
     let mat = this.matsByKey[matKey];
     const isBasic = Boolean(mat && (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial);
     const prevVC = Boolean(mat && (mat as THREE.MeshStandardMaterial).vertexColors);
     const prevSide = mat ? mat.side : wantSide;
-    if (!mat || isBasic !== this.unlit || prevVC !== useVC || prevSide !== wantSide) {
+    const prevEmissive =
+      mat && !isBasic ? (mat as THREE.MeshStandardMaterial).emissiveIntensity : wantEmissive;
+    if (
+      !mat ||
+      isBasic !== this.unlit ||
+      prevVC !== useVC ||
+      prevSide !== wantSide ||
+      Math.abs(prevEmissive - wantEmissive) > 0.01
+    ) {
       mat = this.unlit
         ? new THREE.MeshBasicMaterial({
             name: "Mat_" + matKey,
@@ -361,8 +379,11 @@ export class ViewportEngine {
         : new THREE.MeshStandardMaterial({
             name: "Mat_" + matKey,
             map: tex,
+            emissive: is1to1 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
+            emissiveMap: is1to1 ? tex : null,
+            emissiveIntensity: wantEmissive,
             vertexColors: useVC,
-            roughness: 0.88,
+            roughness: is1to1 ? 0.94 : 0.88,
             metalness: 0.0,
             flatShading: false,
             wireframe: this.wireframe,
@@ -371,6 +392,9 @@ export class ViewportEngine {
       this.matsByKey[matKey] = mat;
     } else {
       (mat as THREE.MeshStandardMaterial).map = tex;
+      if (!isBasic && is1to1) {
+        (mat as THREE.MeshStandardMaterial).emissiveMap = tex;
+      }
       (mat as THREE.MeshStandardMaterial).wireframe = this.wireframe;
       mat.needsUpdate = true;
     }
