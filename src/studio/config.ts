@@ -1,5 +1,10 @@
 export type GenderKey = "praja1to1" | "male" | "female";
-export const PRAJA_1TO1_ATLAS = "/assets/textures/praja_1to1_atlas.png";
+export const PRAJA_1TO1_TEXTURES: Partial<Record<MatSlotKey, string>> = {
+  Top: "/assets/textures/praja_1to1_top.png",
+  Bottom: "/assets/textures/praja_1to1_bottom.png",
+  Shoes: "/assets/textures/praja_1to1_shoes.png",
+  Skin: "/assets/textures/praja_1to1_skin.png",
+};
 export type MatSlotKey = "Top" | "Bottom" | "Shoes" | "Headwear" | "Shades" | "Bag" | "Skin";
 export type CutCategoryKey = "top" | "bottom" | "shoes" | "headwear" | "shades" | "bag";
 export type ShoulderStyleKey = "Squared" | "Drop" | "Raglan";
@@ -121,21 +126,21 @@ export const CUT_CATEGORIES: {
 
 export const STARTER_SWATCHES: Record<MatSlotKey, { label: string; url: string }[]> = {
   Top: [
-    { label: "1:1 Praja Atlas", url: "/assets/textures/praja_1to1_atlas.png" },
+    { label: "1:1 Funnel Jacket", url: "/assets/textures/praja_1to1_top.png" },
     { label: "Asymmetric Shell", url: "/assets/textures/top_storm_asymmetric.png" },
     { label: "Carbon Gore-Tex", url: "/assets/textures/top_hardshell_black.png" },
     { label: "Washed Hiker Tee", url: "/assets/textures/top_hiker_tee_charcoal.png" },
     { label: "Woodland Camo", url: "/assets/textures/headwear_camo_beanie.png" },
   ],
   Bottom: [
-    { label: "1:1 Praja Atlas", url: "/assets/textures/praja_1to1_atlas.png" },
+    { label: "1:1 Pango Cargo", url: "/assets/textures/praja_1to1_bottom.png" },
     { label: "Pango Olive Cargo", url: "/assets/textures/bottom_pango_olive.png" },
     { label: "Sage Parachute", url: "/assets/textures/bottom_parachute_olive.png" },
     { label: "Khaki Ripstop", url: "/assets/textures/bottom_cargo_khaki.png" },
     { label: "Carbon Nylon", url: "/assets/textures/bag_cordura_black.png" },
   ],
   Shoes: [
-    { label: "1:1 Praja Atlas", url: "/assets/textures/praja_1to1_atlas.png" },
+    { label: "1:1 NB 990v5", url: "/assets/textures/praja_1to1_shoes.png" },
     { label: "NB 990v5 Grey", url: "/assets/textures/shoes_nb990_grey.png" },
     { label: "Salomon Tan/Olive", url: "/assets/textures/shoes_salomon_tan.png" },
     { label: "Triple Black", url: "/assets/textures/bag_cordura_black.png" },
@@ -156,7 +161,7 @@ export const STARTER_SWATCHES: Record<MatSlotKey, { label: string; url: string }
     { label: "Camo Pack", url: "/assets/textures/headwear_camo_beanie.png" },
   ],
   Skin: [
-    { label: "1:1 Praja Atlas", url: "/assets/textures/praja_1to1_atlas.png" },
+    { label: "1:1 Praja Face", url: "/assets/textures/praja_1to1_skin.png" },
     { label: "Praja Face UV", url: "/assets/textures/skin_face_praja.png" },
     { label: "PS2 Face 01", url: "/assets/textures/skin_face_01.png" },
   ],

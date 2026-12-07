@@ -49,7 +49,7 @@ import {
   CUT_CATEGORIES,
   DYE_SWATCHES,
   MAT_UV_STROKE,
-  PRAJA_1TO1_ATLAS,
+  PRAJA_1TO1_TEXTURES,
   PRESETS,
   SHOULDER_STYLES,
   STARTER_SWATCHES,
@@ -86,15 +86,15 @@ function loadImgCached(url: string): Promise<HTMLImageElement> {
 function createInitialSlots(for1to1 = true): Record<MatSlotKey, SlotTexState> {
   const out = {} as Record<MatSlotKey, SlotTexState>;
   for (const mk of ALL_MAT_SLOTS) {
-    const use1to1 = for1to1 && PRAJA_1TO1_SLOTS.includes(mk);
+    const tex1to1 = for1to1 ? PRAJA_1TO1_TEXTURES[mk] : undefined;
     out[mk] = {
       img: null,
-      srcUrl: use1to1 ? PRAJA_1TO1_ATLAS : PRESETS.praja.textures[mk],
+      srcUrl: tex1to1 || PRESETS.praja.textures[mk],
       scale: 1,
       offX: 0,
       offY: 0,
       bright: 100,
-      contrast: use1to1 ? 102 : 105,
+      contrast: tex1to1 ? 102 : 105,
       tintColor: "#ffffff",
       tintAmt: 0,
       flipX: false,
@@ -334,22 +334,25 @@ function StudioWorkspace({
         nextActiveMat = "Top";
         setActiveMat("Top");
       }
-      const atlasImg = await loadImgCached(PRAJA_1TO1_ATLAS);
-      for (const mk of PRAJA_1TO1_SLOTS) {
-        nextSlots[mk] = {
-          ...nextSlots[mk],
-          img: atlasImg,
-          srcUrl: PRAJA_1TO1_ATLAS,
-          scale: 1,
-          offX: 0,
-          offY: 0,
-          bright: 100,
-          contrast: 102,
-          tintAmt: 0,
-          tintColor: "#ffffff",
-          flipX: false,
-        };
-      }
+      await Promise.all(
+        PRAJA_1TO1_SLOTS.map(async (mk) => {
+          const url = PRAJA_1TO1_TEXTURES[mk]!;
+          const im = await loadImgCached(url);
+          nextSlots[mk] = {
+            ...nextSlots[mk],
+            img: im,
+            srcUrl: url,
+            scale: 1,
+            offX: 0,
+            offY: 0,
+            bright: 100,
+            contrast: 102,
+            tintAmt: 0,
+            tintColor: "#ffffff",
+            flipX: false,
+          };
+        })
+      );
     } else if (crossingToModular) {
       const p = PRESETS[activePreset || "praja"] || PRESETS.praja;
       await Promise.all(
